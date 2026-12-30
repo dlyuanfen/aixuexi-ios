@@ -11,6 +11,7 @@ struct TrophyView: View {
             ("✏️", "练习小能手\n做对 30 题", store.quizCorrect >= 30),
             ("🔥", "坚持学习\n连续 3 天", store.streakDays >= 3),
             ("🏆", "拼音冠军\n读对 50 个", store.completedReadIDs.count >= 50),
+            ("🔢", "数学小达人\n做对 30 题", store.mathCorrect >= 30),
         ]
     }
 

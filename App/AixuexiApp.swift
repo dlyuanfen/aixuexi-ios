@@ -12,15 +12,19 @@ struct AixuexiApp: App {
 }
 
 struct RootView: View {
-    @State private var module: String? // nil=模块首页, "pinyin"=拼音模块
+    @State private var module: String? // nil=模块首页, "pinyin"=拼音模块, "math"=数学模块
 
     var body: some View {
         Group {
             if module == "pinyin" {
                 PinyinModuleView { module = nil }
                     .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else if module == "math" {
+                MathModuleView { module = nil }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
             } else {
-                ModuleHomeView { module = "pinyin" }
+                ModuleHomeView(openPinyin: { module = "pinyin" },
+                               openMath: { module = "math" })
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
         }
@@ -31,7 +35,7 @@ struct RootView: View {
 struct ModuleHomeView: View {
     @EnvironmentObject var store: Store
     let openPinyin: () -> Void
-    @State private var showMathSoon = false
+    let openMath: () -> Void
 
     var body: some View {
         ScrollView {
@@ -50,37 +54,22 @@ struct ModuleHomeView: View {
 
                 Button(action: openPinyin) {
                     moduleCard(emoji: "🔤", title: "拼音",
-                               subtitle: "拼音乐园 · 跟读闯关 · 拼音小练习",
+                               subtitle: "拼音乐园 · 跟读闯关 · 练习 · 小游戏",
                                color: Theme.blue, badge: "开始学习")
                 }
                 .buttonStyle(PressScaleStyle())
 
-                Button {
-                    showMathSoon = true
-                    Speaker.shared.speak("数学模块马上就来，敬请期待！")
-                } label: {
+                Button(action: openMath) {
                     moduleCard(emoji: "🔢", title: "数学",
-                               subtitle: "数一数 · 加一加 · 减一减",
-                               color: Theme.green, badge: "敬请期待")
+                               subtitle: "数学小练习 · 15 种题型 · 错题本",
+                               color: Theme.green, badge: "开始学习")
                 }
                 .buttonStyle(PressScaleStyle())
-
-                if showMathSoon {
-                    Text("数学模块正在准备中，很快就来啦！🎉")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
-                        .foregroundStyle(Theme.green)
-                        .padding(.horizontal, 22)
-                        .padding(.vertical, 16)
-                        .background(.white, in: Capsule())
-                        .shadow(color: Theme.green.opacity(0.2), radius: 10, y: 5)
-                        .transition(.scale.combined(with: .opacity))
-                }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 60)
         }
         .background(Theme.cream)
-        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: showMathSoon)
     }
 
     private func moduleCard(emoji: String, title: String, subtitle: String,

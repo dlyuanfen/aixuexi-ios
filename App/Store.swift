@@ -8,6 +8,9 @@ final class Store: ObservableObject {
     @Published var quizAnswered: Int { didSet { save() } }
     @Published var quizCorrect: Int { didSet { save() } }
     @Published var studyDays: Set<String> { didSet { save() } }
+    @Published var mathAnswered: Int { didSet { save() } }
+    @Published var mathCorrect: Int { didSet { save() } }
+    @Published var mathWrongKinds: Set<String> { didSet { save() } }
 
     private let key = "pinyin-store-v1"
     private var loading = true
@@ -19,6 +22,9 @@ final class Store: ObservableObject {
         var quizAnswered: Int
         var quizCorrect: Int
         var studyDays: [String]
+        var mathAnswered: Int?
+        var mathCorrect: Int?
+        var mathWrongKinds: [String]?
     }
 
     init() {
@@ -30,6 +36,9 @@ final class Store: ObservableObject {
             quizAnswered = snap.quizAnswered
             quizCorrect = snap.quizCorrect
             studyDays = Set(snap.studyDays)
+            mathAnswered = snap.mathAnswered ?? 0
+            mathCorrect = snap.mathCorrect ?? 0
+            mathWrongKinds = Set(snap.mathWrongKinds ?? [])
         } else {
             stars = 0
             completedReadIDs = []
@@ -37,6 +46,9 @@ final class Store: ObservableObject {
             quizAnswered = 0
             quizCorrect = 0
             studyDays = []
+            mathAnswered = 0
+            mathCorrect = 0
+            mathWrongKinds = []
         }
         loading = false
         markToday()
@@ -49,7 +61,10 @@ final class Store: ObservableObject {
                             wrongItemIDs: Array(wrongItemIDs),
                             quizAnswered: quizAnswered,
                             quizCorrect: quizCorrect,
-                            studyDays: Array(studyDays))
+                            studyDays: Array(studyDays),
+                            mathAnswered: mathAnswered,
+                            mathCorrect: mathCorrect,
+                            mathWrongKinds: Array(mathWrongKinds))
         if let data = try? JSONEncoder().encode(snap) {
             UserDefaults.standard.set(data, forKey: key)
         }
@@ -104,6 +119,18 @@ final class Store: ObservableObject {
             wrongItemIDs.remove(itemID)
         } else {
             wrongItemIDs.insert(itemID)
+        }
+        markToday()
+    }
+
+    func recordMath(kind: MathKind, correct: Bool) {
+        mathAnswered += 1
+        if correct {
+            mathCorrect += 1
+            stars += 1
+            mathWrongKinds.remove(kind.rawValue)
+        } else {
+            mathWrongKinds.insert(kind.rawValue)
         }
         markToday()
     }
