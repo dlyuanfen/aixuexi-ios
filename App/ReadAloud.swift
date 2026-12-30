@@ -1,0 +1,190 @@
+import SwiftUI
+
+struct ReadAloudView: View {
+    @EnvironmentObject var store: Store
+    @State private var level = 1
+    @State private var current: ReadItem?
+    @StateObject private var recognizer = Recognizer()
+    @State private var feedback = ""
+    @State private var celebrate = false
+    @State private var showConfetti = false
+
+    private var items: [ReadItem] { Curriculum.readItems.filter { $0.level == level } }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                Text("跟读闯关")
+                    .font(.system(size: 38, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Theme.green)
+                    .padding(.top, 20)
+
+                levelPicker
+
+                if let item = current ?? items.first {
+                    card(item)
+                    buttons(item)
+                    if !feedback.isEmpty {
+                        Text(feedback)
+                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .foregroundStyle(celebrate ? Theme.orange : Theme.blue)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
+                    }
+                    if !recognizer.heardText.isEmpty {
+                        Text("我听到你读：\(recognizer.heardText)")
+                            .font(.system(size: 18, design: .rounded))
+                            .foregroundStyle(Theme.ink.opacity(0.6))
+                    }
+                    if !recognizer.statusMessage.isEmpty && !recognizer.isListening {
+                        Text(recognizer.statusMessage)
+                            .font(.system(size: 16, design: .rounded))
+                            .foregroundStyle(Theme.ink.opacity(0.55))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
+                    }
+                    progressGrid
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 120)
+        }
+        .background(Theme.cream)
+        .overlay { if showConfetti { ConfettiView() } }
+        .onAppear { if current == nil { current = items.first } }
+    }
+
+    private var levelPicker: some View {
+        HStack(spacing: 12) {
+            ForEach(1...3, id: \.self) { value in
+                Button {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                        level = value
+                        current = Curriculum.readItems.first { $0.level == value }
+                        feedback = ""
+                        celebrate = false
+                    }
+                } label: {
+                    Text(["单字", "词语", "短句"][value - 1])
+                        .font(.system(size: 21, weight: .bold, design: .rounded))
+                        .foregroundStyle(level == value ? .white : Theme.ink.opacity(0.7))
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(level == value ? Theme.green : .white, in: Capsule())
+                        .shadow(color: .black.opacity(0.06), radius: 6, y: 3)
+                }
+                .buttonStyle(PressScaleStyle())
+            }
+        }
+    }
+
+    private func card(_ item: ReadItem) -> some View {
+        VStack(spacing: 14) {
+            Text(item.emoji).font(.system(size: 76))
+            Text(item.pinyin)
+                .font(.system(size: 44, weight: .bold, design: .rounded))
+                .foregroundStyle(Theme.blue)
+            Text(item.hanzi)
+                .font(.system(size: item.hanzi.count > 4 ? 52 : 76, weight: .heavy, design: .rounded))
+                .foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.center)
+            if store.completedReadIDs.contains(item.id) {
+                Text("⭐ 已经读对过啦")
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.orange)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 34)
+        .background(.white, in: RoundedRectangle(cornerRadius: 40, style: .continuous))
+        .shadow(color: Theme.green.opacity(0.18), radius: 16, y: 8)
+    }
+
+    private func buttons(_ item: ReadItem) -> some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 14) {
+                BigButton(title: "听一听", systemImage: "speaker.wave.2.fill", color: Theme.orange) {
+                    Speaker.shared.speak(item.hanzi, slow: true)
+                }
+                BigButton(title: recognizer.isListening ? "正在听…" : "我来读",
+                          systemImage: "mic.fill",
+                          color: recognizer.isListening ? Theme.pink : Theme.green) {
+                    feedback = ""
+                    celebrate = false
+                    Task {
+                        await recognizer.start { heard in
+                            judge(heard: heard, item: item)
+                        }
+                    }
+                }
+            }
+            Button {
+                nextItem(after: item)
+            } label: {
+                Text("下一个 →")
+                    .font(.system(size: 21, weight: .bold, design: .rounded))
+                    .foregroundStyle(Theme.blue)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(.white, in: Capsule())
+            }
+            .buttonStyle(PressScaleStyle())
+        }
+    }
+
+    private var progressGrid: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("这一关的卡片（点一点可以选）")
+                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .foregroundStyle(Theme.ink.opacity(0.7))
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 12)], spacing: 12) {
+                ForEach(items) { item in
+                    Button {
+                        current = item
+                        feedback = ""
+                        celebrate = false
+                    } label: {
+                        VStack(spacing: 4) {
+                            Text(item.emoji).font(.system(size: 26))
+                            Text(item.hanzi)
+                                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            if store.completedReadIDs.contains(item.id) {
+                                Text("⭐").font(.system(size: 13))
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 84)
+                        .background(current?.id == item.id ? Color.yellow.opacity(0.35) : .white,
+                                    in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    }
+                    .buttonStyle(PressScaleStyle())
+                }
+            }
+        }
+    }
+
+    private func judge(heard: String, item: ReadItem) {
+        if PinyinMatch.isMatch(heard: heard, targetHanzi: item.hanzi) {
+            celebrate = true
+            let praise = Curriculum.praises.randomElement() ?? "太棒了！"
+            feedback = praise
+            store.completeRead(item)
+            showConfetti = true
+            Speaker.shared.speak(praise)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { showConfetti = false }
+        } else {
+            celebrate = false
+            let encourage = Curriculum.encourages.randomElement() ?? "再试一次！"
+            feedback = heard.isEmpty ? "我没听清，再大声读一次吧！" : encourage
+            Speaker.shared.speak(feedback)
+        }
+    }
+
+    private func nextItem(after item: ReadItem) {
+        guard let index = items.firstIndex(of: item) else { return }
+        current = items[(index + 1) % items.count]
+        feedback = ""
+        celebrate = false
+        recognizer.heardText = ""
+    }
+}
