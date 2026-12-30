@@ -8,13 +8,41 @@ struct PinyinCard: Identifiable, Hashable {
     let hint: String
     let emoji: String
 
-    /// 朗读文本：只读例字和口诀的汉字部分，绝不把拼音字母串喂给 TTS
-    /// （如 f 读「佛。大佛像」，不读 fff）
+    /// 拼音本身的呼读音（同音字）：声母读呼读音（b 玻、p 坡…），
+    /// 韵母/整体认读读本身的音。全部卡片开头先读它。
+    static let callReading: [String: String] = [
+        // 声母 23
+        "b": "玻", "p": "坡", "m": "摸", "f": "佛", "d": "得", "t": "特",
+        "n": "讷", "l": "勒", "g": "哥", "k": "科", "h": "喝", "j": "鸡",
+        "q": "七", "x": "西", "zh": "知", "ch": "吃", "sh": "诗", "r": "日",
+        "z": "字", "c": "词", "s": "思", "y": "衣", "w": "屋",
+        // 单韵母 6
+        "a": "啊", "o": "喔", "e": "鹅", "i": "衣", "u": "乌", "ü": "鱼",
+        // 复韵母 9
+        "ai": "爱", "ei": "诶", "ui": "威", "ao": "熬", "ou": "欧",
+        "iu": "优", "ie": "耶", "üe": "约", "er": "儿",
+        // 鼻韵母 9
+        "an": "安", "en": "恩", "in": "因", "un": "温", "ün": "晕",
+        "ang": "昂", "eng": "哼", "ing": "英", "ong": "轰",
+        // 整体认读 16
+        "zhi": "知", "chi": "吃", "shi": "诗", "ri": "日", "zi": "字",
+        "ci": "词", "si": "思", "yi": "衣", "wu": "屋", "yu": "鱼",
+        "ye": "耶", "yue": "约", "yuan": "园", "yin": "因", "yun": "晕",
+        "ying": "英"
+    ]
+
+    /// 朗读文本：开头先读拼音本身的音，再读例字、口诀汉字部分
+    /// （如 p 读「坡。婆。爬山坡」）；呼读音字与例字相同则不重复；
+    /// 绝不把拼音字母串喂给 TTS（不读 fff）。
     var spokenText: String {
         let hanziHint = hint.filter { ch in
             !((ch.isASCII && ch.isLetter) || ch == "ü" || ch == "Ü")
         }.trimmingCharacters(in: CharacterSet(charactersIn: " ，,、"))
-        return hanziHint.isEmpty ? example : "\(example)。\(hanziHint)"
+        var parts: [String] = []
+        if let call = Self.callReading[symbol] { parts.append(call) }
+        if example != parts.last { parts.append(example) }
+        if !hanziHint.isEmpty { parts.append(hanziHint) }
+        return parts.joined(separator: "。")
     }
 }
 

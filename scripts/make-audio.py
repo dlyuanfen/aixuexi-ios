@@ -28,17 +28,45 @@ FIXED = [
     "看图数数", "认识图形", "认识钟表", "认识人民币", "找规律", "应用题",
 ]
 
+
+# 拼音本身的呼读音（同音字），与 Data.swift PinyinCard.callReading 保持一致：
+# 全部卡片开头先读拼音本身的音，再例字、口诀。
+CALL_READING = {
+    "b": "玻", "p": "坡", "m": "摸", "f": "佛", "d": "得", "t": "特",
+    "n": "讷", "l": "勒", "g": "哥", "k": "科", "h": "喝", "j": "鸡",
+    "q": "七", "x": "西", "zh": "知", "ch": "吃", "sh": "诗", "r": "日",
+    "z": "字", "c": "词", "s": "思", "y": "衣", "w": "屋",
+    "a": "啊", "o": "喔", "e": "鹅", "i": "衣", "u": "乌", "ü": "鱼",
+    "ai": "爱", "ei": "诶", "ui": "威", "ao": "熬", "ou": "欧",
+    "iu": "优", "ie": "耶", "üe": "约", "er": "儿",
+    "an": "安", "en": "恩", "in": "因", "un": "温", "ün": "晕",
+    "ang": "昂", "eng": "哼", "ing": "英", "ong": "轰",
+    "zhi": "知", "chi": "吃", "shi": "诗", "ri": "日", "zi": "字",
+    "ci": "词", "si": "思", "yi": "衣", "wu": "屋", "yu": "鱼",
+    "ye": "耶", "yue": "约", "yuan": "园", "yin": "因", "yun": "晕",
+    "ying": "英",
+}
+
 def collect_texts():
     src = open(os.path.join(ROOT, "App", "Data.swift"), encoding="utf-8").read()
     texts = []
-    # 拼音乐园卡片：("b","爸","bà","小收音机，b b b","📻") -> 读「爸。小收音机」
+    # 拼音乐园卡片：("p","婆","pó","爬山坡，p p p","⛰️") -> 读「坡。婆。爬山坡」
+    # 开头先读拼音本身的呼读音，再例字、口诀；呼读音字与例字相同不重复
     card_re = re.compile(r'\("([^"]+)","([^"]+)","([^"]+)","([^"]+)","([^"]+)"\)')
     # 只取 Curriculum 卡片区（readItems 之前）
     cards_part = src.split("static let readItems")[0]
-    for m in card_re.finditer(cards_part):
-        example, hint = m.group(2), m.group(4)
+    cards = list(card_re.finditer(cards_part))
+    assert len(cards) == 63, f"卡片应为 63 张，实际 {len(cards)}"
+    for m in cards:
+        symbol, example, hint = m.group(1), m.group(2), m.group(4)
+        assert symbol in CALL_READING, f"缺呼读音: {symbol}"
         hanzi_hint = re.sub(r"[A-Za-züÜ]", "", hint).strip(" ，,、")
-        texts.append(f"{example}。{hanzi_hint}" if hanzi_hint else example)
+        parts = [CALL_READING[symbol]]
+        if example != parts[-1]:
+            parts.append(example)
+        if hanzi_hint:
+            parts.append(hanzi_hint)
+        texts.append("。".join(parts))
     # 跟读单字/词语/短句：("妈","mā","👩") 取汉字
     item_re = re.compile(r'\("([^"]+)","([^"]+)","([^"]+)"\)')
     items_part = src.split("static let readItems")[1].split("static let praises")[0]
