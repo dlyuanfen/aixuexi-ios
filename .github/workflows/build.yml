@@ -1,0 +1,42 @@
+name: Build Aixuexi IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Restore icon
+        run: |
+          base64 -D -i App/Assets.xcassets/AppIcon.appiconset/AppIcon.png.b64 -o App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          ls -la App/Assets.xcassets/AppIcon.appiconset/
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build unsigned app
+        run: |
+          xcodebuild -project Aixuexi.xcodeproj -scheme Aixuexi \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package IPA
+        run: |
+          APP=$(find build -name "Aixuexi.app" -type d | head -1)
+          echo "APP=$APP"
+          ls "$APP"
+          test -f "$APP/Assets.car"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$APP/Info.plist"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -r Aixuexi.ipa Payload
+          ls -la Aixuexi.ipa
+          shasum -a 256 Aixuexi.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aixuexi
+          path: Aixuexi.ipa
