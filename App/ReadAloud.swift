@@ -63,6 +63,7 @@ struct ReadAloudView: View {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                         level = value
                         current = Curriculum.readItems.first { $0.level == value }
+                        blendActive = -1
                         feedback = ""
                         celebrate = false
                     }
@@ -85,13 +86,14 @@ struct ReadAloudView: View {
             Text(item.pinyin)
                 .font(.system(size: 44, weight: .bold, design: .rounded))
                 .foregroundStyle(Theme.blue)
-            Text(item.hanzi)
-                .font(.system(size: item.hanzi.count > 4 ? 52 : 76, weight: .heavy, design: .rounded))
-                .foregroundStyle(Theme.ink)
-                .multilineTextAlignment(.center)
+            hanziText(item)
             if item.level == 1 {
                 BlendStripView(segments: BlendSpeech.segments(pinyin: item.pinyin, hanzi: item.hanzi),
                                activeIndex: blendActive, color: Theme.green)
+            } else {
+                // 词语/短句：拆读条显示当前正在读的那一组（先整词，再逐字）
+                let (group, local) = currentGroup(item)
+                BlendStripView(segments: group, activeIndex: local, color: Theme.green)
             }
             if store.completedReadIDs.contains(item.id) {
                 Text("⭐ 已经读对过啦")
@@ -105,6 +107,42 @@ struct ReadAloudView: View {
         .shadow(color: Theme.green.opacity(0.18), radius: 16, y: 8)
     }
 
+    /// 当前拆读组与组内序号：blendActive 是拍平后的全局段号
+    private func currentGroup(_ item: ReadItem) -> ([SpeechSegment], Int) {
+        let groups = BlendSpeech.wordGroups(pinyin: item.pinyin, hanzi: item.hanzi)
+        guard blendActive >= 0 else { return (groups[0], -1) }
+        var rest = blendActive
+        for group in groups {
+            if rest < group.count { return (group, rest) }
+            rest -= group.count
+        }
+        return (groups[0], -1)
+    }
+
+    /// 大汉字：逐字拆读时当前字变绿放大，整读时整词不变色
+    private func hanziText(_ item: ReadItem) -> some View {
+        let groups = item.level == 1 ? [] :
+            BlendSpeech.wordGroups(pinyin: item.pinyin, hanzi: item.hanzi)
+        var activeChar = -1
+        if blendActive >= 0, groups.count > 1 {
+            var rest = blendActive
+            for (index, group) in groups.enumerated() {
+                if rest < group.count { activeChar = index - 1; break }
+                rest -= group.count
+            }
+        }
+        return HStack(spacing: 2) {
+            ForEach(Array(item.hanzi.enumerated()), id: \.offset) { index, char in
+                Text(String(char))
+                    .font(.system(size: item.hanzi.count > 4 ? 52 : 76,
+                                  weight: .heavy, design: .rounded))
+                    .foregroundStyle(index == activeChar ? Theme.green : Theme.ink)
+                    .scaleEffect(index == activeChar ? 1.12 : 1.0)
+            }
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: blendActive)
+    }
+
     private func buttons(_ item: ReadItem) -> some View {
         VStack(spacing: 14) {
             HStack(spacing: 14) {
@@ -114,7 +152,10 @@ struct ReadAloudView: View {
                             BlendSpeech.segments(pinyin: item.pinyin, hanzi: item.hanzi)
                         ) { blendActive = $0 }
                     } else {
-                        Speaker.shared.speak(item.hanzi, slow: true)
+                        // 先整读一遍词语/短句，再逐字拆读（l—ao—老，sh—i—师）
+                        let flat = BlendSpeech.wordGroups(pinyin: item.pinyin, hanzi: item.hanzi)
+                            .flatMap { $0 }
+                        Speaker.shared.speakSegments(flat) { blendActive = $0 }
                     }
                 }
                 BigButton(title: recognizer.isListening ? "正在听…" : "我来读",
@@ -151,6 +192,7 @@ struct ReadAloudView: View {
                 ForEach(items) { item in
                     Button {
                         current = item
+                        blendActive = -1
                         feedback = ""
                         celebrate = false
                     } label: {
@@ -195,6 +237,7 @@ struct ReadAloudView: View {
     private func nextItem(after item: ReadItem) {
         guard let index = items.firstIndex(of: item) else { return }
         current = items[(index + 1) % items.count]
+        blendActive = -1
         feedback = ""
         celebrate = false
         recognizer.heardText = ""

@@ -481,6 +481,22 @@ enum BlendSpeech {
         return result
     }
 
+    /// 词语/短句拆读组：先整读一遍，再逐字拆读。
+    /// 老师/lǎo shī → [[老师], [l, ao, 老, lǎo], [sh, i, 师, shī]]
+    /// 拼音按空格逐字对应汉字；对不齐时只整读，不乱拆。
+    static func wordGroups(pinyin: String, hanzi: String) -> [[SpeechSegment]] {
+        let syllables = pinyin.split(separator: " ").map(String.init)
+        let chars = Array(hanzi)
+        guard syllables.count == chars.count, chars.count > 1 else {
+            return [[SpeechSegment(display: hanzi, speak: hanzi)]]
+        }
+        var groups: [[SpeechSegment]] = [[SpeechSegment(display: hanzi, speak: hanzi)]]
+        for (syllable, char) in zip(syllables, chars) {
+            groups.append(segments(pinyin: syllable, hanzi: String(char)))
+        }
+        return groups
+    }
+
     /// j/q/x/y 后 u 实为 ü：ju→ü、jue→üe、juan→üan、jun→ün（显示与呼读按 ü）
     static func displayFinal(initial: String, final: String, pinyin: String) -> String {
         // 带 ü 声调字母（nǚ/lüè）或 j/q/x/y 后的 u，都是 ü
