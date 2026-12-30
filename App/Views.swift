@@ -22,22 +22,43 @@ struct PressScaleStyle: ButtonStyle {
     }
 }
 
+struct ConfettiPiece: Identifiable {
+    let id: Int
+    let x: CGFloat
+    let color: Color
+    let delay: Double
+    let size: CGFloat
+    let fallY: CGFloat
+}
+
 struct ConfettiView: View {
     @State private var animate = false
-    private let pieces: [(CGFloat, Color, Double, CGFloat)] = (0..<36).map { i in
-        (CGFloat((i * 37) % 360) - 180, Theme.candy[i % Theme.candy.count],
-         Double(i % 7) * 0.05, CGFloat(10 + (i % 4) * 5))
+    private let pieces: [ConfettiPiece] = ConfettiView.makePieces()
+
+    private static func makePieces() -> [ConfettiPiece] {
+        var result: [ConfettiPiece] = []
+        for i in 0..<36 {
+            let x: CGFloat = CGFloat((i * 37) % 360) - 180
+            let color: Color = Theme.candy[i % Theme.candy.count]
+            let delay: Double = Double(i % 7) * 0.05
+            let size: CGFloat = CGFloat(10 + (i % 4) * 5)
+            let fallY: CGFloat = CGFloat(120 + (i * 53) % 200)
+            result.append(ConfettiPiece(id: i, x: x, color: color,
+                                        delay: delay, size: size, fallY: fallY))
+        }
+        return result
     }
+
     var body: some View {
         ZStack {
-            ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
+            ForEach(pieces) { piece in
                 Circle()
-                    .fill(piece.1)
-                    .frame(width: piece.3, height: piece.3)
-                    .offset(x: animate ? piece.0 : 0,
-                            y: animate ? CGFloat.random(in: 120...320) : -160)
+                    .fill(piece.color)
+                    .frame(width: piece.size, height: piece.size)
+                    .offset(x: animate ? piece.x : 0,
+                            y: animate ? piece.fallY : -160)
                     .opacity(animate ? 0 : 1)
-                    .animation(.easeOut(duration: 1.4).delay(piece.2), value: animate)
+                    .animation(.easeOut(duration: 1.4).delay(piece.delay), value: animate)
             }
         }
         .allowsHitTesting(false)

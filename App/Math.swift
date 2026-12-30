@@ -217,7 +217,7 @@ enum MathFactory {
                      speak: "数一数，有几个")
 
         case .shapes:
-            let shapes = [("🔺", "三角形"), ("🟠", "圆形"), ("🟩", "正方形"),
+            let shapes: [(String, String)] = [("🔺", "三角形"), ("🟠", "圆形"), ("🟩", "正方形"),
                           ("🟦", "长方形"), ("⭐", "五角星"), ("❤️", "爱心"), ("🔷", "菱形")]
             let target = shapes.randomElement()!
             var options = ["\(target.0) \(target.1)"]
@@ -278,12 +278,12 @@ enum MathFactory {
             if Bool.random() {
                 let step = [1, 2, 5, 10].randomElement()!
                 let start = Int.random(in: 1...20)
-                let seq = (0..<4).map { start + $0 * step }
+                let seq: [Int] = (0..<4).map { start + $0 * step }
                 let answer = start + 4 * step
                 return q(kind, "\(seq.map(String.init).joined(separator: "、"))、□",
                          answer: answer, speak: "找规律，下一个数是几")
             }
-            let pairs = [("🔴", "🔵"), ("⭐", "🌙"), ("🍎", "🍐"), ("🐱", "🐶")]
+            let pairs: [(String, String)] = [("🔴", "🔵"), ("⭐", "🌙"), ("🍎", "🍐"), ("🐱", "🐶")]
             let pair = pairs.randomElement()!
             let seq = [pair.0, pair.1, pair.0, pair.1, pair.0]
             return MathQuestion(kind: kind, prompt: "下一个是什么？",
