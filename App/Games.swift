@@ -4,27 +4,43 @@ import SwiftUI
 
 struct GamesView: View {
     @EnvironmentObject var store: Store
-    @State private var playing: String? // "mole" / "balloon"
+    @State private var playing: String?
+
+    private let pinyinNewGames: [NewGame] = [.pinyinFish, .pinyinTrain, .toneRocket, .pinyinApple, .pinyinMemory]
+    private let mathNewGames: [NewGame] = [.mathMole, .mathBalloon, .mathFish, .makeTen, .compareArena]
 
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
                 VStack(spacing: 8) {
-                    Text("拼音小游戏")
+                    Text("小游戏乐园")
                         .font(.system(size: 38, weight: .heavy, design: .rounded))
                         .foregroundStyle(Theme.purple)
-                    Text("⭐ 已经得了 \(store.stars) 颗星")
+                    Text("⭐ 已经得了 \(store.stars) 颗星 · 一共 12 个游戏")
                         .font(.system(size: 19, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.ink.opacity(0.65))
                 }
                 .padding(.top, 20)
 
+                sectionTitle("🔤 拼音游戏", color: Theme.blue)
                 gameCard(emoji: "🐹", title: "拼音打地鼠",
                          subtitle: "听发音，敲中正确的拼音地鼠，60 秒挑战！",
                          color: Theme.green) { playing = "mole" }
                 gameCard(emoji: "🎈", title: "拼音气球",
                          subtitle: "听发音，点破正确的拼音气球，60 秒挑战！",
                          color: Theme.pink) { playing = "balloon" }
+                ForEach(pinyinNewGames) { game in
+                    gameCard(emoji: game.emoji, title: game.title,
+                             subtitle: game.subtitle + "，60 秒挑战！",
+                             color: game.color) { playing = game.rawValue }
+                }
+
+                sectionTitle("🔢 数学游戏", color: Theme.green)
+                ForEach(mathNewGames) { game in
+                    gameCard(emoji: game.emoji, title: game.title,
+                             subtitle: game.subtitle + "，60 秒挑战！",
+                             color: game.color) { playing = game.rawValue }
+                }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 36)
@@ -34,14 +50,32 @@ struct GamesView: View {
             get: { playing.map { GameKind(id: $0) } },
             set: { playing = $0?.id }
         )) { kind in
-            if kind.id == "mole" {
-                WhackMoleView { playing = nil }
-                    .environmentObject(store)
-            } else {
-                BalloonGameView { playing = nil }
-                    .environmentObject(store)
-            }
+            gameView(kind.id)
+                .environmentObject(store)
         }
+    }
+
+    @ViewBuilder
+    private func gameView(_ id: String) -> some View {
+        if id == "mole" {
+            WhackMoleView { playing = nil }
+        } else if id == "balloon" {
+            BalloonGameView { playing = nil }
+        } else if id == NewGame.pinyinMemory.rawValue {
+            PinyinMemoryView { playing = nil }
+        } else if let game = NewGame(rawValue: id) {
+            TimedChoiceGameView(game: game) { playing = nil }
+        } else {
+            WhackMoleView { playing = nil }
+        }
+    }
+
+    private func sectionTitle(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 27, weight: .heavy, design: .rounded))
+            .foregroundStyle(color)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 8)
     }
 
     private struct GameKind: Identifiable { let id: String }
@@ -73,7 +107,7 @@ struct GamesView: View {
     }
 }
 
-private struct GameHeader: View {
+struct GameHeader: View {
     let title: String
     let color: Color
     let close: () -> Void

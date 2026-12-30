@@ -62,7 +62,7 @@ struct ModuleHomeView: View {
 
                 Button(action: openMath) {
                     moduleCard(emoji: "🔢", title: "数学",
-                               subtitle: "数学小练习 · 15 种题型 · 错题本",
+                               subtitle: "数学小练习 · 15 种题型 · 数学小游戏",
                                color: Theme.green, badge: "开始学习")
                 }
                 .buttonStyle(PressScaleStyle())

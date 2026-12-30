@@ -116,7 +116,7 @@ struct HomeView: View {
                           color: Theme.green) { tab = 2 }
                 entryCard(emoji: "✏️", title: "拼音小练习", subtitle: "看图选、听音选、拼一拼、声调侦探",
                           color: Theme.pink) { tab = 3 }
-                entryCard(emoji: "🎮", title: "拼音小游戏", subtitle: "打地鼠、拼音气球，边玩边认拼音",
+                entryCard(emoji: "🎮", title: "小游戏乐园", subtitle: "拼音和数学共 12 个游戏，边玩边学",
                           color: Theme.purple) { tab = 5 }
                 entryCard(emoji: "🏆", title: "奖杯墙", subtitle: "星星、徽章都在这里",
                           color: Theme.orange) { tab = 4 }
