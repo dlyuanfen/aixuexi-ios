@@ -14,6 +14,14 @@ jobs:
         run: |
           base64 -D -i App/Assets.xcassets/AppIcon.appiconset/AppIcon.png.b64 -o App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
           ls -la App/Assets.xcassets/AppIcon.appiconset/
+      - name: Restore audio pack
+        run: |
+          cat App/Audio.zip.b64.part* > /tmp/Audio.zip.b64
+          base64 -D -i /tmp/Audio.zip.b64 -o /tmp/Audio.zip
+          unzip -o /tmp/Audio.zip -d App/
+          ls App/Audio | head
+          ls App/Audio/*.mp3 | wc -l
+          test -f App/Audio/manifest.json
       - name: Generate project
         run: xcodegen generate
       - name: Build unsigned app
@@ -28,6 +36,8 @@ jobs:
           echo "APP=$APP"
           ls "$APP"
           test -f "$APP/Assets.car"
+          ls "$APP"/*.mp3 2>/dev/null | wc -l || true
+          find "$APP" -name "*.mp3" | wc -l
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$APP/Info.plist"
