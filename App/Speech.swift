@@ -3,9 +3,57 @@ import Combine
 import AVFoundation
 import Speech
 
-final class Speaker: NSObject, ObservableObject {
+final class Speaker: NSObject, ObservableObject, AVAudioPlayerDelegate {
     static let shared = Speaker()
     private let synth = AVSpeechSynthesizer()
+    private var player: AVAudioPlayer?
+    private var clipQueue: [URL] = []
+
+    /// 内置神经语音包（晓晓女声预生成 mp3）：文本 -> 文件名
+    static let audioManifest: [String: String] = {
+        let urls = [Bundle.main.url(forResource: "manifest", withExtension: "json", subdirectory: "Audio"),
+                    Bundle.main.url(forResource: "manifest", withExtension: "json")]
+        for url in urls {
+            if let url, let data = try? Data(contentsOf: url),
+               let dict = try? JSONDecoder().decode([String: String].self, from: data) {
+                return dict
+            }
+        }
+        return [:]
+    }()
+
+    private func clipURL(for text: String) -> URL? {
+        guard let file = Speaker.audioManifest[text] else { return nil }
+        let name = (file as NSString).deletingPathExtension
+        return Bundle.main.url(forResource: name, withExtension: "mp3", subdirectory: "Audio")
+            ?? Bundle.main.url(forResource: name, withExtension: "mp3")
+    }
+
+    /// 把文本拆成内置音频片段：整句命中优先；「没关系，正确答案是X」拼两段
+    private func clips(for text: String) -> [URL]? {
+        if let url = clipURL(for: text) { return [url] }
+        let prefix = "没关系，正确答案是"
+        if text.hasPrefix(prefix) {
+            let rest = String(text.dropFirst(prefix.count))
+            if let a = clipURL(for: prefix), let b = clipURL(for: rest) {
+                return [a, b]
+            }
+        }
+        return nil
+    }
+
+    private func playNextClip() {
+        guard !clipQueue.isEmpty else { player = nil; return }
+        let url = clipQueue.removeFirst()
+        player = try? AVAudioPlayer(contentsOf: url)
+        player?.delegate = self
+        player?.volume = 1.0
+        player?.play()
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        playNextClip()
+    }
 
     /// 系统里最高质量的中文语音：premium > enhanced > default，优先大陆音色（婷婷/美佳）
     static let bestVoice: AVSpeechSynthesisVoice? = {
@@ -36,8 +84,16 @@ final class Speaker: NSObject, ObservableObject {
 
     func speak(_ text: String, slow: Bool = false) {
         synth.stopSpeaking(at: .immediate)
+        player?.stop()
+        clipQueue = []
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.duckOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
+        // 优先播内置神经语音（标准普通话），未命中（如数学随机题）才用系统 TTS 兜底
+        if let urls = clips(for: text) {
+            clipQueue = urls
+            playNextClip()
+            return
+        }
         // 按句拆开逐句朗读，句间留停顿，听得更清楚
         let sentences = text
             .components(separatedBy: CharacterSet(charactersIn: "。！？；"))
