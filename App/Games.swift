@@ -27,7 +27,7 @@ struct GamesView: View {
                          color: Theme.pink) { playing = "balloon" }
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 120)
+            .padding(.bottom, 36)
         }
         .background(Theme.cream)
         .fullScreenCover(item: Binding(

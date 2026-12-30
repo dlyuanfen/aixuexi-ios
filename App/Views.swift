@@ -116,7 +116,7 @@ struct HomeView: View {
                           color: Theme.orange) { tab = 4 }
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 120)
+            .padding(.bottom, 96)
         }
         .background(Theme.cream)
     }
@@ -162,7 +162,7 @@ struct LearnView: View {
                 section(title: "整体认读", cards: Curriculum.wholeSyllables)
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 120)
+            .padding(.bottom, 36)
         }
         .background(Theme.sky)
         .sheet(item: $selected) { card in

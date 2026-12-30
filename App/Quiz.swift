@@ -169,7 +169,7 @@ struct QuizView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 120)
+            .padding(.bottom, 36)
         }
         .background(Theme.sky)
         .overlay { if showConfetti { ConfettiView() } }

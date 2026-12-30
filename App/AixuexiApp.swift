@@ -121,33 +121,47 @@ struct PinyinModuleView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            VStack(spacing: 10) {
-                HStack {
-                    Button(action: back) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chevron.left")
-                            Text("爱学习")
-                        }
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                        .foregroundStyle(Theme.ink.opacity(0.75))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .shadow(color: .black.opacity(0.08), radius: 8, y: 4)
-                    }
-                    .buttonStyle(PressScaleStyle())
-                    Spacer()
-                }
-                .padding(.horizontal, 20)
-
+            // 底栏只在拼音首页显示；进入学习子页面自动隐藏，不挡内容
+            if tab == 0 {
                 tabBar
+                    .padding(.bottom, 10)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            .padding(.bottom, 14)
         }
+        .overlay(alignment: .topLeading) {
+            HStack(spacing: 8) {
+                topCapsule(icon: "chevron.left", label: "爱学习", action: back)
+                if tab != 0 {
+                    topCapsule(icon: "house.fill", label: "首页") {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = 0 }
+                    }
+                }
+            }
+            .padding(.leading, 16)
+            .padding(.top, 10)
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: tab)
+    }
+
+    private func topCapsule(icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                Text(label)
+            }
+            .font(.system(size: 15, weight: .bold, design: .rounded))
+            .foregroundStyle(Theme.ink.opacity(0.75))
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
+            .shadow(color: .black.opacity(0.08), radius: 8, y: 4)
+        }
+        .buttonStyle(PressScaleStyle())
     }
 
     private var tabBar: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             tabItem(index: 0, icon: "house.fill", label: "首页")
             tabItem(index: 1, icon: "textformat.abc", label: "拼音")
             tabItem(index: 2, icon: "mic.fill", label: "跟读")
@@ -155,26 +169,26 @@ struct PinyinModuleView: View {
             tabItem(index: 5, icon: "gamecontroller.fill", label: "游戏")
             tabItem(index: 4, icon: "trophy.fill", label: "奖杯")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 6)
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
-        .shadow(color: .black.opacity(0.14), radius: 18, y: 8)
-        .padding(.horizontal, 20)
+        .shadow(color: .black.opacity(0.14), radius: 14, y: 6)
+        .padding(.horizontal, 16)
     }
 
     private func tabItem(index: Int, icon: String, label: String) -> some View {
         Button {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = index }
         } label: {
-            VStack(spacing: 3) {
+            VStack(spacing: 2) {
                 Image(systemName: icon)
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                 Text(label)
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
             }
             .foregroundStyle(tab == index ? .white : Theme.ink.opacity(0.6))
-            .frame(maxWidth: .infinity, minHeight: 54)
+            .frame(maxWidth: .infinity, minHeight: 42)
             .background(tab == index ? Theme.orange : .clear, in: Capsule())
         }
         .buttonStyle(PressScaleStyle())
