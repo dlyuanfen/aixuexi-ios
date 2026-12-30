@@ -112,6 +112,7 @@ final class Speaker: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 }
 
+@MainActor
 final class Recognizer: ObservableObject {
     @Published var isListening = false
     @Published var heardText = ""
@@ -121,37 +122,78 @@ final class Recognizer: ObservableObject {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private let engine = AVAudioEngine()
+    private var tapInstalled = false
+    private var generation = 0
+    private var finished = true
 
     func requestPermissions() async -> Bool {
-        let speechOK = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-            SFSpeechRecognizer.requestAuthorization { status in
-                continuation.resume(returning: status == .authorized)
-            }
-        }
-        guard speechOK else {
+        let speechStatus = SFSpeechRecognizer.authorizationStatus()
+        if speechStatus == .denied || speechStatus == .restricted {
             statusMessage = "请在设置里允许语音识别，这样才能听你读哦。"
             return false
         }
-        let micOK = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-            AVAudioApplication.requestRecordPermission { granted in
-                continuation.resume(returning: granted)
+        if speechStatus == .notDetermined {
+            let granted = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                SFSpeechRecognizer.requestAuthorization { status in
+                    continuation.resume(returning: status == .authorized)
+                }
+            }
+            guard granted else {
+                statusMessage = "请在设置里允许语音识别，这样才能听你读哦。"
+                return false
             }
         }
-        if !micOK { statusMessage = "请在设置里允许使用麦克风，这样才能听你读哦。" }
-        return micOK
+        let micStatus = AVAudioApplication.shared.recordPermission
+        if micStatus == .denied {
+            statusMessage = "请在设置里允许使用麦克风，这样才能听你读哦。"
+            return false
+        }
+        if micStatus == .undetermined {
+            let granted = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                AVAudioApplication.requestRecordPermission { granted in
+                    continuation.resume(returning: granted)
+                }
+            }
+            if !granted {
+                statusMessage = "请在设置里允许使用麦克风，这样才能听你读哦。"
+                return false
+            }
+        }
+        return true
     }
 
     func start(onFinal: @escaping (String) -> Void) async {
         stop()
-        guard await requestPermissions() else { return }
-        guard let recognizer, recognizer.isAvailable else {
-            statusMessage = "语音识别暂时用不了，请稍后再试。"
+        generation += 1
+        let gen = generation
+        finished = false
+        guard await requestPermissions() else { finished = true; return }
+        guard gen == generation else { return }
+        guard let recognizer else {
+            statusMessage = "这台设备暂时不能语音识别，先听示范跟读吧。"
+            finished = true
+            return
+        }
+        guard recognizer.isAvailable else {
+            statusMessage = "语音识别暂时用不了，请检查网络或稍后再试。"
+            finished = true
             return
         }
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .measurement, options: .duckOthers)
+            try session.setCategory(.playAndRecord, mode: .default,
+                                    options: [.duckOthers, .defaultToSpeaker])
             try session.setActive(true, options: .notifyOthersOnDeactivation)
+
+            // 先校验输入格式：采样率为 0 时 installTap 会抛无法捕获的异常直接闪退
+            let input = engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else {
+                statusMessage = "麦克风暂时打不开，请再试一次。"
+                finished = true
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
+                return
+            }
 
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
@@ -162,31 +204,31 @@ final class Recognizer: ObservableObject {
             heardText = ""
             statusMessage = "我在听，大声读出来吧！"
 
-            let input = engine.inputNode
-            let format = input.outputFormat(forBus: 0)
-            input.removeTap(onBus: 0)
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            if tapInstalled {
+                input.removeTap(onBus: 0)
+                tapInstalled = false
+            }
+            // format 传 nil 让系统用输入节点自身格式，避免格式不一致抛异常
+            input.installTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, _ in
                 request.append(buffer)
             }
+            tapInstalled = true
             engine.prepare()
             try engine.start()
             isListening = true
 
             task = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 Task { @MainActor in
-                    guard let self else { return }
+                    guard let self, gen == self.generation, !self.finished else { return }
                     if let result {
                         self.heardText = result.bestTranscription.formattedString
                         if result.isFinal {
-                            let text = self.heardText
-                            self.stop()
-                            onFinal(text)
+                            self.finish(onFinal)
+                            return
                         }
                     }
                     if error != nil {
-                        let text = self.heardText
-                        self.stop()
-                        if !text.isEmpty { onFinal(text) }
+                        self.finish(onFinal)
                     }
                 }
             }
@@ -194,20 +236,32 @@ final class Recognizer: ObservableObject {
             // 6 秒后自动结束，避免小朋友一直等
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 6_000_000_000)
-                guard let self, self.isListening else { return }
-                let text = self.heardText
-                self.stop()
-                onFinal(text)
+                guard let self, gen == self.generation, !self.finished, self.isListening else { return }
+                self.finish(onFinal)
             }
         } catch {
             statusMessage = "麦克风打开失败，请再试一次。"
+            finished = true
             stop()
         }
     }
 
+    private func finish(_ onFinal: (String) -> Void) {
+        guard !finished else { return }
+        finished = true
+        let text = heardText
+        stop()
+        onFinal(text)
+    }
+
     func stop() {
+        generation += 1
         if engine.isRunning { engine.stop() }
-        engine.inputNode.removeTap(onBus: 0)
+        if tapInstalled {
+            engine.inputNode.removeTap(onBus: 0)
+            tapInstalled = false
+        }
+        engine.reset()
         request?.endAudio()
         task?.cancel()
         request = nil
