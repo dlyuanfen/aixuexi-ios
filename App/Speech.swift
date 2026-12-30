@@ -7,15 +7,52 @@ final class Speaker: NSObject, ObservableObject {
     static let shared = Speaker()
     private let synth = AVSpeechSynthesizer()
 
+    /// 系统里最高质量的中文语音：premium > enhanced > default，优先大陆音色（婷婷/美佳）
+    static let bestVoice: AVSpeechSynthesisVoice? = {
+        let chinese = AVSpeechSynthesisVoice.speechVoices().filter {
+            $0.language.hasPrefix("zh")
+        }
+        func score(_ v: AVSpeechSynthesisVoice) -> Int {
+            var s = 0
+            switch v.quality {
+            case .premium: s += 300
+            case .enhanced: s += 200
+            default: s += 100
+            }
+            if v.language == "zh-CN" || v.language == "zh-Hans" { s += 40 }
+            if v.name.contains("婷婷") || v.name.contains("Tingting")
+                || v.name.contains("美佳") || v.name.contains("Meijia") { s += 20 }
+            return s
+        }
+        return chinese.max { score($0) < score($1) }
+            ?? AVSpeechSynthesisVoice(language: "zh-CN")
+    }()
+
+    /// 是否装了增强/高级中文语音（没有的话首页给家长一句小提示）
+    static var hasEnhancedVoice: Bool {
+        guard let v = bestVoice else { return false }
+        return v.quality == .enhanced || v.quality == .premium
+    }
+
     func speak(_ text: String, slow: Bool = false) {
         synth.stopSpeaking(at: .immediate)
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
-        utterance.rate = slow ? 0.36 : 0.46
-        utterance.pitchMultiplier = 1.08
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.duckOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
-        synth.speak(utterance)
+        // 按句拆开逐句朗读，句间留停顿，听得更清楚
+        let sentences = text
+            .components(separatedBy: CharacterSet(charactersIn: "。！？；"))
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        for (index, sentence) in sentences.enumerated() {
+            let utterance = AVSpeechUtterance(string: sentence)
+            utterance.voice = Speaker.bestVoice
+            utterance.rate = slow ? 0.40 : 0.44
+            utterance.pitchMultiplier = 1.05
+            utterance.volume = 1.0
+            utterance.preUtteranceDelay = index == 0 ? 0.05 : 0.25
+            utterance.postUtteranceDelay = 0.1
+            synth.speak(utterance)
+        }
     }
 }
 

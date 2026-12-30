@@ -59,6 +59,14 @@ struct ModuleHomeView: View {
                 }
                 .buttonStyle(PressScaleStyle())
 
+                if !Speaker.hasEnhancedVoice {
+                    Text("小提示：到「设置 → 辅助功能 → 朗读内容 → 声音」下载中文增强语音，朗读会更清楚好听。")
+                        .font(.system(size: 14, design: .rounded))
+                        .foregroundStyle(Theme.ink.opacity(0.5))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 10)
+                }
+
                 Button(action: openMath) {
                     moduleCard(emoji: "🔢", title: "数学",
                                subtitle: "数学小练习 · 15 种题型 · 错题本",

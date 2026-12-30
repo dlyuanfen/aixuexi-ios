@@ -7,6 +7,15 @@ struct PinyinCard: Identifiable, Hashable {
     let examplePinyin: String
     let hint: String
     let emoji: String
+
+    /// 朗读文本：只读例字和口诀的汉字部分，绝不把拼音字母串喂给 TTS
+    /// （如 f 读「佛。大佛像」，不读 fff）
+    var spokenText: String {
+        let hanziHint = hint.filter { ch in
+            !((ch.isASCII && ch.isLetter) || ch == "ü" || ch == "Ü")
+        }.trimmingCharacters(in: CharacterSet(charactersIn: " ，,、"))
+        return hanziHint.isEmpty ? example : "\(example)。\(hanziHint)"
+    }
 }
 
 struct ReadItem: Identifiable, Hashable {

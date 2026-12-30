@@ -191,7 +191,7 @@ struct LearnView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 14)], spacing: 14) {
                 ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
                     Button {
-                        Speaker.shared.speak("\(card.example)，\(card.hint)", slow: true)
+                        Speaker.shared.speak(card.spokenText, slow: true)
                         selected = card
                     } label: {
                         VStack(spacing: 6) {
@@ -229,7 +229,7 @@ struct CardDetailView: View {
                 .font(.system(size: 20, design: .rounded))
                 .foregroundStyle(Theme.ink.opacity(0.65))
             BigButton(title: "再听一遍", systemImage: "speaker.wave.2.fill", color: Theme.orange) {
-                Speaker.shared.speak("\(card.example)，\(card.hint)", slow: true)
+                Speaker.shared.speak(card.spokenText, slow: true)
             }
             .padding(.horizontal, 8)
         }
