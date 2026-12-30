@@ -222,6 +222,7 @@ struct LearnView: View {
 
 struct CardDetailView: View {
     let card: PinyinCard
+    @State private var blendActive = -1
     var body: some View {
         VStack(spacing: 18) {
             Text(card.emoji).font(.system(size: 72))
@@ -234,8 +235,13 @@ struct CardDetailView: View {
             Text(card.hint)
                 .font(.system(size: 20, design: .rounded))
                 .foregroundStyle(Theme.ink.opacity(0.65))
-            BigButton(title: "再听一遍", systemImage: "speaker.wave.2.fill", color: Theme.orange) {
-                Speaker.shared.speak(card.spokenText, slow: true)
+            BlendStripView(segments: BlendSpeech.segments(pinyin: card.examplePinyin,
+                                                          hanzi: card.example),
+                           activeIndex: blendActive, color: Theme.blue)
+            BigButton(title: "慢慢拼读", systemImage: "speaker.wave.2.fill", color: Theme.orange) {
+                Speaker.shared.speakSegments(
+                    BlendSpeech.segments(pinyin: card.examplePinyin, hanzi: card.example)
+                ) { blendActive = $0 }
             }
             .padding(.horizontal, 8)
         }

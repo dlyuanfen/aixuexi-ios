@@ -8,6 +8,7 @@ struct ReadAloudView: View {
     @State private var feedback = ""
     @State private var celebrate = false
     @State private var showConfetti = false
+    @State private var blendActive = -1
 
     private var items: [ReadItem] { Curriculum.readItems.filter { $0.level == level } }
 
@@ -88,6 +89,10 @@ struct ReadAloudView: View {
                 .font(.system(size: item.hanzi.count > 4 ? 52 : 76, weight: .heavy, design: .rounded))
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
+            if item.level == 1 {
+                BlendStripView(segments: BlendSpeech.segments(pinyin: item.pinyin, hanzi: item.hanzi),
+                               activeIndex: blendActive, color: Theme.green)
+            }
             if store.completedReadIDs.contains(item.id) {
                 Text("⭐ 已经读对过啦")
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
@@ -104,7 +109,13 @@ struct ReadAloudView: View {
         VStack(spacing: 14) {
             HStack(spacing: 14) {
                 BigButton(title: "听一听", systemImage: "speaker.wave.2.fill", color: Theme.orange) {
-                    Speaker.shared.speak(item.hanzi, slow: true)
+                    if item.level == 1 {
+                        Speaker.shared.speakSegments(
+                            BlendSpeech.segments(pinyin: item.pinyin, hanzi: item.hanzi)
+                        ) { blendActive = $0 }
+                    } else {
+                        Speaker.shared.speak(item.hanzi, slow: true)
+                    }
                 }
                 BigButton(title: recognizer.isListening ? "正在听…" : "我来读",
                           systemImage: "mic.fill",

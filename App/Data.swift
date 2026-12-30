@@ -23,7 +23,7 @@ struct PinyinCard: Identifiable, Hashable {
         "iu": "优", "ie": "耶", "üe": "约", "er": "儿",
         // 鼻韵母 9
         "an": "安", "en": "恩", "in": "因", "un": "温", "ün": "晕",
-        "ang": "昂", "eng": "哼", "ing": "英", "ong": "轰",
+        "ang": "昂", "eng": "哼", "ing": "英", "ong": "轰", "üan": "园",
         // 整体认读 16
         "zhi": "知", "chi": "吃", "shi": "诗", "ri": "日", "zi": "字",
         "ci": "词", "si": "思", "yi": "衣", "wu": "屋", "yu": "鱼",

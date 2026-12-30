@@ -37,6 +37,36 @@ struct MCQuestion: Identifiable {
     let speakText: String?
     let options: [String]
     let answer: String
+    /// 慢速拆读段（拼读类题目）：非空时示范音按段慢读并高亮
+    var blendSegments: [SpeechSegment] = []
+}
+
+/// 拆读过程条：r — en — 人 — rén，播放哪段高亮哪段
+struct BlendStripView: View {
+    let segments: [SpeechSegment]
+    let activeIndex: Int
+    var color: Color = Theme.purple
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
+                if index > 0 {
+                    Text(index == segments.count - 1 ? "=" : "—")
+                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Theme.ink.opacity(0.4))
+                }
+                Text(segment.display)
+                    .font(.system(size: 30, weight: .heavy, design: .rounded))
+                    .foregroundStyle(activeIndex == index ? .white : Theme.ink)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(activeIndex == index ? color : .white,
+                                in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .scaleEffect(activeIndex == index ? 1.12 : 1.0)
+                    .shadow(color: .black.opacity(0.08), radius: 6, y: 3)
+            }
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: activeIndex)
+    }
 }
 
 struct MCQuestionView: View {
@@ -44,6 +74,15 @@ struct MCQuestionView: View {
     let onAnswer: (Bool) -> Void
     @State private var picked: String?
     @State private var feedback = ""
+    @State private var blendActive = -1
+
+    private func playDemo() {
+        if !question.blendSegments.isEmpty {
+            Speaker.shared.speakSegments(question.blendSegments) { blendActive = $0 }
+        } else if let text = question.speakText {
+            Speaker.shared.speak(text, slow: true)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -51,9 +90,12 @@ struct MCQuestionView: View {
                 .font(.system(size: 30, weight: .heavy, design: .rounded))
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
-            if question.speakText != nil {
+            if !question.blendSegments.isEmpty {
+                BlendStripView(segments: question.blendSegments, activeIndex: blendActive)
+            }
+            if question.speakText != nil || !question.blendSegments.isEmpty {
                 BigButton(title: "听一听", systemImage: "speaker.wave.2.fill", color: Theme.orange) {
-                    if let text = question.speakText { Speaker.shared.speak(text, slow: true) }
+                    playDemo()
                 }
             }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)],
@@ -76,9 +118,7 @@ struct MCQuestionView: View {
                     .foregroundStyle(Theme.orange)
             }
         }
-        .onAppear {
-            if let text = question.speakText { Speaker.shared.speak(text, slow: true) }
-        }
+        .onAppear { playDemo() }
     }
 
     private func optionColor(_ option: String) -> Color {
@@ -139,7 +179,8 @@ enum QuestionMaker {
             prompt: "拼一拼：哪个是「\(card.example)」的拼音？",
             speakText: card.example,
             options: options(answer: card.examplePinyin, pool: siblings.map(\.examplePinyin)),
-            answer: card.examplePinyin)
+            answer: card.examplePinyin,
+            blendSegments: BlendSpeech.segments(pinyin: card.examplePinyin, hanzi: card.example))
     }
 }
 
@@ -259,6 +300,14 @@ struct LessonView: View {
     @State private var readFeedback = ""
     @State private var listening = false
     @State private var showConfetti = false
+    @State private var blendActive = -1
+
+    private var cardSegments: [SpeechSegment] {
+        BlendSpeech.segments(pinyin: card.examplePinyin, hanzi: card.example)
+    }
+    private func playCardBlend() {
+        Speaker.shared.speakSegments(cardSegments) { blendActive = $0 }
+    }
 
     private var unit: CourseUnit {
         CourseData.units.first { $0.cards.contains(card) } ?? CourseData.units[0]
@@ -351,7 +400,7 @@ struct LessonView: View {
             }
             BigButton(title: "我认识啦，下一步", systemImage: "arrow.right", color: unit.color) {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { step = 1 }
-                Speaker.shared.speak(card.example, slow: true)
+                playCardBlend()
             }
         }
         .padding(.horizontal, 24)
@@ -368,6 +417,7 @@ struct LessonView: View {
             Text(card.examplePinyin)
                 .font(.system(size: 36, weight: .bold, design: .rounded))
                 .foregroundStyle(Theme.ink.opacity(0.7))
+            BlendStripView(segments: cardSegments, activeIndex: blendActive, color: unit.color)
             if !readFeedback.isEmpty {
                 Text(readFeedback)
                     .font(.system(size: 23, weight: .bold, design: .rounded))
@@ -375,7 +425,7 @@ struct LessonView: View {
                     .multilineTextAlignment(.center)
             }
             BigButton(title: "听示范", systemImage: "speaker.wave.2.fill", color: Theme.orange) {
-                Speaker.shared.speak(card.example, slow: true)
+                playCardBlend()
             }
             ListeningStatusView(recognizer: recognizer)
             BigButton(title: listening ? "正在听你读…" : "我来读",
@@ -520,6 +570,12 @@ struct BlendView: View {
     @State private var listening = false
     @State private var readTarget: ReadItem?
     @State private var readFeedback = ""
+    @State private var tableSegments: [SpeechSegment] = []
+    @State private var blendActive = -1
+
+    private func playSegments(_ segments: [SpeechSegment]) {
+        Speaker.shared.speakSegments(segments) { blendActive = $0 }
+    }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -562,6 +618,19 @@ struct BlendView: View {
     }
 
     private var blendTable: some View {
+        VStack(spacing: 12) {
+            if tableSegments.isEmpty {
+                Text("点一个音节，慢慢拼给你听")
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundStyle(Theme.ink.opacity(0.6))
+            } else {
+                BlendStripView(segments: tableSegments, activeIndex: blendActive)
+            }
+            blendTableGrid
+        }
+    }
+
+    private var blendTableGrid: some View {
         ScrollView([.vertical, .horizontal], showsIndicators: false) {
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
@@ -576,7 +645,9 @@ struct BlendView: View {
                         ForEach(BlendData.finals, id: \.self) { final in
                             let syllable = BlendData.syllable(initial: initial, final: final)
                             Button {
-                                Speaker.shared.speak(syllable, slow: true)
+                                tableSegments = BlendSpeech.segments(initial: initial, final: final,
+                                                                     syllable: syllable)
+                                playSegments(tableSegments)
                             } label: {
                                 Text(syllable)
                                     .font(.system(size: 19, weight: .bold, design: .rounded))
@@ -637,7 +708,8 @@ struct BlendView: View {
         }
         question = MCQuestion(prompt: "「\(item.hanzi)」 \(item.emoji) 是怎么拼的？",
                               speakText: item.hanzi,
-                              options: options.shuffled(), answer: answer)
+                              options: options.shuffled(), answer: answer,
+                              blendSegments: BlendSpeech.segments(pinyin: item.pinyin, hanzi: item.hanzi))
     }
 
     private var readBlend: some View {
@@ -646,11 +718,10 @@ struct BlendView: View {
                 .font(.system(size: 28, weight: .heavy, design: .rounded))
                 .foregroundStyle(Theme.ink)
             if let readTarget {
-                let (initial, final) = QuizFactory.splitSyllable(readTarget.pinyin)
-                Text("\(initial) + \(final) = \(readTarget.pinyin)")
-                    .font(.system(size: 44, weight: .heavy, design: .rounded))
-                    .foregroundStyle(Theme.purple)
-                Text("\(readTarget.emoji) \(readTarget.hanzi)")
+                BlendStripView(segments: BlendSpeech.segments(pinyin: readTarget.pinyin,
+                                                              hanzi: readTarget.hanzi),
+                               activeIndex: blendActive)
+                Text("\(readTarget.emoji) \(readTarget.hanzi) \(readTarget.pinyin)")
                     .font(.system(size: 40, weight: .bold, design: .rounded))
                     .foregroundStyle(Theme.ink)
             }
@@ -660,7 +731,9 @@ struct BlendView: View {
                     .foregroundStyle(Theme.orange)
             }
             BigButton(title: "听示范", systemImage: "speaker.wave.2.fill", color: Theme.orange) {
-                if let readTarget { Speaker.shared.speak(readTarget.hanzi, slow: true) }
+                if let readTarget {
+                    playSegments(BlendSpeech.segments(pinyin: readTarget.pinyin, hanzi: readTarget.hanzi))
+                }
             }
             ListeningStatusView(recognizer: recognizer)
             BigButton(title: listening ? "正在听你读…" : "我来读",
@@ -678,7 +751,9 @@ struct BlendView: View {
     private func newReadTarget() {
         readTarget = Curriculum.readItems.filter { $0.level == 1 }.randomElement()
         readFeedback = ""
-        if let readTarget { Speaker.shared.speak(readTarget.hanzi, slow: true) }
+        if let readTarget {
+            playSegments(BlendSpeech.segments(pinyin: readTarget.pinyin, hanzi: readTarget.hanzi))
+        }
     }
 
     private func startReadListening() {

@@ -3,11 +3,29 @@ import Combine
 import AVFoundation
 import Speech
 
-final class Speaker: NSObject, ObservableObject, AVAudioPlayerDelegate {
+/// 慢速拆读的一段：界面显示文字 + 实际朗读文本（汉字/呼读音，绝不喂字母串）
+struct SpeechSegment: Equatable {
+    let display: String
+    let speak: String
+}
+
+final class Speaker: NSObject, ObservableObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
     static let shared = Speaker()
     private let synth = AVSpeechSynthesizer()
     private var player: AVAudioPlayer?
     private var clipQueue: [URL] = []
+    // 拆读序列状态
+    private var segmentQueue: [SpeechSegment] = []
+    private var segmentIndex = 0
+    private var segmentGap: TimeInterval = 0.45
+    private var segmentGeneration = 0
+    private var onSegment: ((Int) -> Void)?
+    private var segmentWork: DispatchWorkItem?
+
+    override init() {
+        super.init()
+        synth.delegate = self
+    }
 
     /// 内置神经语音包（晓晓女声预生成 mp3）：文本 -> 文件名
     static let audioManifest: [String: String] = {
@@ -52,7 +70,68 @@ final class Speaker: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        playNextClip()
+        if !segmentQueue.isEmpty || onSegment != nil {
+            scheduleNextSegment()
+        } else {
+            playNextClip()
+        }
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+                           didFinish utterance: AVSpeechUtterance) {
+        if onSegment != nil { scheduleNextSegment() }
+    }
+
+    /// 慢速拆读：逐段播放（内置 clip 优先，缺失系统 TTS 兜底），段间停顿，
+    /// onSegment 回调当前段序号给界面高亮；-1 表示播完。
+    func speakSegments(_ segments: [SpeechSegment], gap: TimeInterval = 0.45,
+                       onSegment: @escaping (Int) -> Void) {
+        stopPlayback()
+        segmentGeneration += 1
+        segmentQueue = segments
+        segmentIndex = 0
+        segmentGap = gap
+        self.onSegment = onSegment
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.duckOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        playSegment()
+    }
+
+    private func playSegment() {
+        guard segmentIndex < segmentQueue.count else {
+            let callback = onSegment
+            onSegment = nil
+            segmentQueue = []
+            callback?(-1)
+            return
+        }
+        let segment = segmentQueue[segmentIndex]
+        onSegment?(segmentIndex)
+        if let url = clipURL(for: segment.speak) {
+            player = try? AVAudioPlayer(contentsOf: url)
+            player?.delegate = self
+            player?.volume = 1.0
+            if player?.play() == true { return }
+        }
+        // 无内置 clip 时系统 TTS 兜底，读完由 delegate 推进
+        let utterance = AVSpeechUtterance(string: segment.speak)
+        utterance.voice = Speaker.bestVoice
+        utterance.rate = 0.40
+        utterance.pitchMultiplier = 1.05
+        utterance.volume = 1.0
+        synth.speak(utterance)
+    }
+
+    private func scheduleNextSegment() {
+        let generation = segmentGeneration
+        segmentWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, generation == self.segmentGeneration else { return }
+            self.segmentIndex += 1
+            self.playSegment()
+        }
+        segmentWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + segmentGap, execute: work)
     }
 
     /// 系统里最高质量的中文语音：premium > enhanced > default，优先大陆音色（婷婷/美佳）
@@ -84,15 +163,17 @@ final class Speaker: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     /// 跟读开始前停掉所有播放，避免和录音会话打架
     func stopPlayback() {
+        segmentGeneration += 1
+        segmentWork?.cancel()
+        segmentQueue = []
+        onSegment = nil
         synth.stopSpeaking(at: .immediate)
         player?.stop()
         clipQueue = []
     }
 
     func speak(_ text: String, slow: Bool = false) {
-        synth.stopSpeaking(at: .immediate)
-        player?.stop()
-        clipQueue = []
+        stopPlayback()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.duckOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
         // 优先播内置神经语音（标准普通话），未命中（如数学随机题）才用系统 TTS 兜底
@@ -352,5 +433,65 @@ enum PinyinMatch {
         // 允许识别结果包含目标（如多读了语气词）
         return heardPinyin.replacingOccurrences(of: " ", with: "")
             .contains(targetPinyin.replacingOccurrences(of: " ", with: ""))
+    }
+}
+
+// MARK: - 慢速拆读构建（声母呼读 → 韵母 → 拼合 → 整读）
+
+enum BlendSpeech {
+    static let wholeSyllables: Set<String> = ["zhi", "chi", "shi", "ri", "zi", "ci", "si",
+                                              "yi", "wu", "yu", "ye", "yue", "yuan",
+                                              "yin", "yun", "ying"]
+
+    /// 由带调拼音 + 汉字构建拆读段：rén/人 → [r/日, en/恩, 人/人, rén/人]
+    /// 整体认读不拆声韵：呼读 → 汉字 → 整读；无声母（ài/爱）：韵母 → 汉字 → 整读。
+    static func segments(pinyin: String, hanzi: String) -> [SpeechSegment] {
+        let toneless = PinyinMatch.tonelessPinyin(pinyin).replacingOccurrences(of: " ", with: "")
+        if wholeSyllables.contains(toneless) {
+            let call = PinyinCard.callReading[toneless] ?? hanzi
+            return [SpeechSegment(display: toneless, speak: call),
+                    SpeechSegment(display: hanzi, speak: hanzi),
+                    SpeechSegment(display: pinyin, speak: hanzi)]
+        }
+        let (initial, rawFinal) = QuizFactory.splitSyllable(pinyin)
+        let final = displayFinal(initial: initial, final: rawFinal, pinyin: pinyin)
+        var result: [SpeechSegment] = []
+        if !initial.isEmpty, let call = PinyinCard.callReading[initial] {
+            result.append(SpeechSegment(display: initial, speak: call))
+        }
+        if let call = PinyinCard.callReading[final] {
+            result.append(SpeechSegment(display: final, speak: call))
+        }
+        result.append(SpeechSegment(display: hanzi, speak: hanzi))
+        result.append(SpeechSegment(display: pinyin, speak: hanzi))
+        return result
+    }
+
+    /// 拼读表点选（无汉字）：b + a → [b/玻, a/啊, bā/bā, bā/bā]
+    static func segments(initial: String, final: String, syllable: String) -> [SpeechSegment] {
+        var result: [SpeechSegment] = []
+        if let call = PinyinCard.callReading[initial] {
+            result.append(SpeechSegment(display: initial, speak: call))
+        }
+        if let call = PinyinCard.callReading[final] {
+            result.append(SpeechSegment(display: final, speak: call))
+        }
+        result.append(SpeechSegment(display: syllable, speak: syllable))
+        result.append(SpeechSegment(display: syllable, speak: syllable))
+        return result
+    }
+
+    /// j/q/x/y 后 u 实为 ü：ju→ü、jue→üe、juan→üan、jun→ün（显示与呼读按 ü）
+    static func displayFinal(initial: String, final: String, pinyin: String) -> String {
+        // 带 ü 声调字母（nǚ/lüè）或 j/q/x/y 后的 u，都是 ü
+        let hasUmlaut = pinyin.contains(where: { "üǖǘǚǜ".contains($0) })
+        guard hasUmlaut || ["j", "q", "x", "y"].contains(initial) else { return final }
+        switch final {
+        case "u": return "ü"
+        case "ue": return "üe"
+        case "uan": return "üan"
+        case "un": return "ün"
+        default: return final
+        }
     }
 }

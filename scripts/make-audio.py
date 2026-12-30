@@ -101,6 +101,8 @@ def collect_texts():
         texts += re.findall(r'"([^"]+)"', seg)
     texts += FIXED
     texts += blend_syllables()
+    # 慢速拆读：声母呼读音、韵母音、整体认读音单独成段播放，需各自的 clip
+    texts += list(CALL_READING.values())
     # 去重保序
     seen, out = set(), []
     for t in texts:
