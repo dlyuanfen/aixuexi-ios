@@ -19,7 +19,6 @@ final class Speaker: NSObject, ObservableObject {
     }
 }
 
-@MainActor
 final class Recognizer: ObservableObject {
     @Published var isListening = false
     @Published var heardText = ""
@@ -31,7 +30,7 @@ final class Recognizer: ObservableObject {
     private let engine = AVAudioEngine()
 
     func requestPermissions() async -> Bool {
-        let speechOK = await withCheckedContinuation { continuation in
+        let speechOK = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             SFSpeechRecognizer.requestAuthorization { status in
                 continuation.resume(returning: status == .authorized)
             }
@@ -40,7 +39,7 @@ final class Recognizer: ObservableObject {
             statusMessage = "请在设置里允许语音识别，这样才能听你读哦。"
             return false
         }
-        let micOK = await withCheckedContinuation { continuation in
+        let micOK = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             AVAudioApplication.requestRecordPermission { granted in
                 continuation.resume(returning: granted)
             }

@@ -30,13 +30,13 @@ enum Curriculum {
         ("sh","师","shī","小狮子，sh sh sh","🦁"),("r","日","rì","红日升，r r r","🌅"),
         ("z","字","zì","写大字，z z z","✏️"),("c","次","cì","小刺猬，c c c","🦔"),
         ("s","四","sì","蚕吐丝，s s s","🐛"),("y","一","yī","大树杈，y y y","🌳"),
-        ("w","五","wǔ","屋顶尖，w w w","🏠"),
+        ("w","五","wǔ","屋顶尖，w w w","🏠")
     ].map { PinyinCard(id: "i-\($0.0)", symbol: $0.0, example: $0.1, examplePinyin: $0.2, hint: $0.3, emoji: $0.4) }
 
     static let singleFinals: [PinyinCard] = [
         ("a","啊","ā","张大嘴巴，a a a","😮"),("o","哦","ō","公鸡叫，o o o","🐓"),
         ("e","鹅","é","大白鹅，e e e","🦢"),("i","衣","yī","一件衣服，i i i","👕"),
-        ("u","乌","wū","乌鸦叫，u u u","🐦"),("ü","鱼","yú","小鱼游，ü ü ü","🐟"),
+        ("u","乌","wū","乌鸦叫，u u u","🐦"),("ü","鱼","yú","小鱼游，ü ü ü","🐟")
     ].map { PinyinCard(id: "f-\($0.0)", symbol: $0.0, example: $0.1, examplePinyin: $0.2, hint: $0.3, emoji: $0.4) }
 
     static let compoundFinals: [PinyinCard] = [
@@ -44,7 +44,7 @@ enum Curriculum {
         ("ui","水","shuǐ","围围巾，ui ui ui","🧣"),("ao","猫","māo","穿棉袄，ao ao ao","🧥"),
         ("ou","欧","ōu","海鸥飞，ou ou ou","🕊️"),("iu","牛","niú","游泳啦，iu iu iu","🏊"),
         ("ie","叶","yè","椰子树，ie ie ie","🌴"),("üe","月","yuè","月亮弯，üe üe üe","🌙"),
-        ("er","二","èr","小耳朵，er er er","👂"),
+        ("er","二","èr","小耳朵，er er er","👂")
     ].map { PinyinCard(id: "f-\($0.0)", symbol: $0.0, example: $0.1, examplePinyin: $0.2, hint: $0.3, emoji: $0.4) }
 
     static let nasalFinals: [PinyinCard] = [
@@ -52,7 +52,7 @@ enum Curriculum {
         ("in","音","yīn","树荫下，in in in","🌲"),("un","云","yún","蚊子飞，un un un","🦟"),
         ("ün","云","yún","白云飘，ün ün ün","☁️"),("ang","羊","yáng","小羊叫，ang ang ang","🐑"),
         ("eng","灯","dēng","台灯亮，eng eng eng","💡"),("ing","鹰","yīng","老鹰飞，ing ing ing","🦅"),
-        ("ong","龙","lóng","大闹钟，ong ong ong","⏰"),
+        ("ong","龙","lóng","大闹钟，ong ong ong","⏰")
     ].map { PinyinCard(id: "f-\($0.0)", symbol: $0.0, example: $0.1, examplePinyin: $0.2, hint: $0.3, emoji: $0.4) }
 
     static let wholeSyllables: [PinyinCard] = [
@@ -63,7 +63,7 @@ enum Curriculum {
         ("wu","五","wǔ","五星红旗","⭐"),("yu","鱼","yú","小鱼游","🐟"),
         ("ye","叶","yè","树叶落","🍂"),("yue","月","yuè","月亮圆","🌕"),
         ("yuan","园","yuán","花园美","🌷"),("yin","音","yīn","音乐响","🎵"),
-        ("yun","云","yún","白云飘","☁️"),("ying","鹰","yīng","老鹰飞","🦅"),
+        ("yun","云","yún","白云飘","☁️"),("ying","鹰","yīng","老鹰飞","🦅")
     ].map { PinyinCard(id: "w-\($0.0)", symbol: $0.0, example: $0.1, examplePinyin: $0.2, hint: $0.3, emoji: $0.4) }
 
     static let readItems: [ReadItem] = {
@@ -136,7 +136,7 @@ enum Curriculum {
             ("只","zhī","🐦"), ("条","tiáo","🐟"), ("双","shuāng","👟"), ("对","duì","✅"), ("错","cuò","❌"),
             ("真","zhēn","✅"), ("假","jiǎ","❌"), ("正","zhèng","✅"), ("反","fǎn","🔄"), ("男","nán","👦"),
             ("女","nǚ","👧"), ("生","shēng","🌱"), ("活","huó","🌱"), ("病","bìng","🤒"), ("药","yào","💊"),
-            ("医","yī","🩺"),
+            ("医","yī","🩺")
         ]
         for (i, s) in singles.enumerated() { items.append(ReadItem(id: "r1-\(i)", hanzi: s.0, pinyin: s.1, emoji: s.2, level: 1)) }
         let words: [(String,String,String)] = [
@@ -205,7 +205,7 @@ enum Curriculum {
             ("黑色","hēi sè","⚫"), ("紫色","zǐ sè","🟣"), ("粉色","fěn sè","🩷"),
             ("公交车","gōng jiāo chē","🚌"), ("出租车","chū zū chē","🚕"), ("自行车","zì xíng chē","🚲"),
             ("摩托车","mó tuō chē","🏍️"), ("救护车","jiù hù chē","🚑"), ("消防车","xiāo fáng chē","🚒"),
-            ("警车","jǐng chē","🚓"),
+            ("警车","jǐng chē","🚓")
         ]
         for (i, s) in words.enumerated() { items.append(ReadItem(id: "r2-\(i)", hanzi: s.0, pinyin: s.1, emoji: s.2, level: 2)) }
         let sentences: [(String,String,String)] = [
@@ -236,7 +236,7 @@ enum Curriculum {
             ("我每天早起床","wǒ měi tiān zǎo qǐ chuáng","🌅"), ("饭前便后要洗手","fàn qián biàn hòu yào xǐ shǒu","🧼"),
             ("过马路要小心","guò mǎ lù yào xiǎo xīn","🚸"), ("我会数一二三","wǒ huì shǔ yī èr sān","🔢"),
             ("一加一等于二","yī jiā yī děng yú èr","➕"), ("我爱我的学校","wǒ ài wǒ de xué xiào","🏫"),
-            ("小朋友们真友好","xiǎo péng you men zhēn yǒu hǎo","🤝"), ("今天天气真好","jīn tiān tiān qì zhēn hǎo","☀️"),
+            ("小朋友们真友好","xiǎo péng you men zhēn yǒu hǎo","🤝"), ("今天天气真好","jīn tiān tiān qì zhēn hǎo","☀️")
         ]
         for (i, s) in sentences.enumerated() { items.append(ReadItem(id: "r3-\(i)", hanzi: s.0, pinyin: s.1, emoji: s.2, level: 3)) }
         return items

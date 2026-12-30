@@ -1,7 +1,6 @@
 import Foundation
 import Combine
 
-@MainActor
 final class Store: ObservableObject {
     @Published var stars: Int { didSet { save() } }
     @Published var completedReadIDs: Set<String> { didSet { save() } }
