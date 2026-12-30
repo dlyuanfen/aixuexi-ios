@@ -11,6 +11,9 @@ final class Store: ObservableObject {
     @Published var mathAnswered: Int { didSet { save() } }
     @Published var mathCorrect: Int { didSet { save() } }
     @Published var mathWrongKinds: Set<String> { didSet { save() } }
+    @Published var completedLessons: Set<String> { didSet { save() } }
+    @Published var seenItemIDs: Set<String> { didSet { save() } }
+    @Published var testRecords: [String] { didSet { save() } } // "名称|得分|总分|日期" 
 
     private let key = "pinyin-store-v1"
     private var loading = true
@@ -25,6 +28,9 @@ final class Store: ObservableObject {
         var mathAnswered: Int?
         var mathCorrect: Int?
         var mathWrongKinds: [String]?
+        var completedLessons: [String]?
+        var seenItemIDs: [String]?
+        var testRecords: [String]?
     }
 
     init() {
@@ -39,6 +45,9 @@ final class Store: ObservableObject {
             mathAnswered = snap.mathAnswered ?? 0
             mathCorrect = snap.mathCorrect ?? 0
             mathWrongKinds = Set(snap.mathWrongKinds ?? [])
+            completedLessons = Set(snap.completedLessons ?? [])
+            seenItemIDs = Set(snap.seenItemIDs ?? [])
+            testRecords = snap.testRecords ?? []
         } else {
             stars = 0
             completedReadIDs = []
@@ -49,6 +58,9 @@ final class Store: ObservableObject {
             mathAnswered = 0
             mathCorrect = 0
             mathWrongKinds = []
+            completedLessons = []
+            seenItemIDs = []
+            testRecords = []
         }
         loading = false
         markToday()
@@ -64,7 +76,10 @@ final class Store: ObservableObject {
                             studyDays: Array(studyDays),
                             mathAnswered: mathAnswered,
                             mathCorrect: mathCorrect,
-                            mathWrongKinds: Array(mathWrongKinds))
+                            mathWrongKinds: Array(mathWrongKinds),
+                            completedLessons: Array(completedLessons),
+                            seenItemIDs: Array(seenItemIDs),
+                            testRecords: testRecords)
         if let data = try? JSONEncoder().encode(snap) {
             UserDefaults.standard.set(data, forKey: key)
         }
@@ -120,6 +135,31 @@ final class Store: ObservableObject {
         } else {
             wrongItemIDs.insert(itemID)
         }
+        markToday()
+    }
+
+    func completeLesson(_ id: String) {
+        if !completedLessons.contains(id) {
+            completedLessons.insert(id)
+            stars += 3
+        } else {
+            stars += 1
+        }
+        markToday()
+    }
+
+    func markSeen(_ ids: [String]) {
+        // 洗牌袋：记录已出过的题，抽完一轮才清空重新洗
+        var next = seenItemIDs.union(ids)
+        if next.count >= Curriculum.readItems.count { next = Set(ids) }
+        seenItemIDs = next
+    }
+
+    func addTestRecord(name: String, score: Int, total: Int) {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MM月dd日"
+        testRecords.insert("\(name)|\(score)|\(total)|\(formatter.string(from: Date()))", at: 0)
+        if testRecords.count > 30 { testRecords = Array(testRecords.prefix(30)) }
         markToday()
     }
 

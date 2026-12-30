@@ -17,6 +17,7 @@ FIXED = [
     # 表扬 / 鼓励 / 游戏固定句
     "对啦！", "配对成功！", "全部配对成功，你真厉害！",
     "答对啦，真棒！", "练习完成，你真棒！", "没关系，正确答案是",
+    "太棒了，这节课学完啦！", "测验完成，你真棒！",
     # 数学固定提示
     "数一数，有几个", "看一看钟表，现在是几时", "5角加5角等于多少",
     "找规律，下一个数是几", "找规律，下一个是什么",
@@ -46,6 +47,28 @@ CALL_READING = {
     "ye": "耶", "yue": "约", "yuan": "园", "yin": "因", "yun": "晕",
     "ying": "英",
 }
+
+
+def blend_syllables():
+    """拼读表音节（第一声）：声母 23 × 韵母 24，与 Course.swift BlendData 一致。"""
+    initials = ["b","p","m","f","d","t","n","l","g","k","h","j","q","x",
+                "zh","ch","sh","r","z","c","s","y","w"]
+    finals = ["a","o","e","i","u","ü","ai","ei","ui","ao","ou","iu",
+              "ie","üe","er","an","en","in","un","ün","ang","eng","ing","ong"]
+    tone1 = {"a":"ā","o":"ō","e":"ē","i":"ī","u":"ū","ü":"ǖ"}
+    out = []
+    for initial in initials:
+        for final in finals:
+            f = final.replace("ü", "u") if initial in ("j","q","x","y") else final
+            chars = list(f)
+            target = ("a" if "a" in chars else "o" if "o" in chars
+                      else "e" if "e" in chars
+                      else next((c for c in reversed(chars) if c in tone1), None))
+            if target:
+                i = len(chars) - 1 - chars[::-1].index(target)
+                chars[i] = tone1[target]
+            out.append(initial + "".join(chars))
+    return out
 
 def collect_texts():
     src = open(os.path.join(ROOT, "App", "Data.swift"), encoding="utf-8").read()
@@ -77,6 +100,7 @@ def collect_texts():
         seg = src.split(f"static let {name} = [")[1].split("]")[0]
         texts += re.findall(r'"([^"]+)"', seg)
     texts += FIXED
+    texts += blend_syllables()
     # 去重保序
     seen, out = set(), []
     for t in texts:

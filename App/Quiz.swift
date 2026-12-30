@@ -21,11 +21,13 @@ struct QuizQuestion: Identifiable {
 }
 
 enum QuizFactory {
-    static func makeRound(wrongIDs: Set<String>) -> [QuizQuestion] {
+    static func makeRound(wrongIDs: Set<String>, seenIDs: Set<String> = []) -> [QuizQuestion] {
         let pool = Curriculum.readItems.filter { $0.level <= 2 }
+        // 洗牌袋防重复：错题优先，其次没出过的，最后出过的；一轮内不重复
         let wrong = pool.filter { wrongIDs.contains($0.id) }.shuffled()
-        let rest = pool.filter { !wrongIDs.contains($0.id) }.shuffled()
-        let picked = Array((wrong + rest).prefix(10))
+        let unseen = pool.filter { !wrongIDs.contains($0.id) && !seenIDs.contains($0.id) }.shuffled()
+        let seen = pool.filter { !wrongIDs.contains($0.id) && seenIDs.contains($0.id) }.shuffled()
+        let picked = Array((wrong + unseen + seen).prefix(10))
         let kinds = QuizKind.allCases
         return picked.enumerated().map { index, item in
             makeQuestion(item: item, kind: kinds[index % kinds.count], pool: pool)
@@ -358,7 +360,8 @@ struct QuizView: View {
     }
 
     private func startRound() {
-        questions = QuizFactory.makeRound(wrongIDs: store.wrongItemIDs)
+        questions = QuizFactory.makeRound(wrongIDs: store.wrongItemIDs, seenIDs: store.seenItemIDs)
+        store.markSeen(questions.map { $0.item.id })
         index = 0
         selected = nil
         pickedInitial = nil

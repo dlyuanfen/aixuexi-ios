@@ -116,6 +116,9 @@ struct PinyinModuleView: View {
                 case 3: QuizView()
                 case 4: TrophyView()
                 case 5: GamesView()
+                case 6: CourseMapView()
+                case 7: BlendView()
+                case 8: TestView()
                 default: HomeView(tab: $tab)
                 }
             }

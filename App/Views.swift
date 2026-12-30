@@ -104,6 +104,12 @@ struct HomeView: View {
                 }
                 .padding(.top, 24)
 
+                entryCard(emoji: "🗺️", title: "拼音课程", subtitle: "63 课课程地图，认读练拼一步步学",
+                          color: Theme.orange) { tab = 6 }
+                entryCard(emoji: "🧩", title: "拼读小课堂", subtitle: "声母韵母拼一拼，拼读表点读",
+                          color: Theme.purple) { tab = 7 }
+                entryCard(emoji: "📝", title: "拼音测验", subtitle: "单元测验和综合测验，成绩单记下来",
+                          color: Theme.pink) { tab = 8 }
                 entryCard(emoji: "🔤", title: "拼音乐园", subtitle: "声母、韵母、整体认读，点一点就发音",
                           color: Theme.blue) { tab = 1 }
                 entryCard(emoji: "🎤", title: "跟读闯关", subtitle: "听一听，再大声读出来，读对有表扬",
