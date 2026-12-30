@@ -377,6 +377,7 @@ struct LessonView: View {
             BigButton(title: "听示范", systemImage: "speaker.wave.2.fill", color: Theme.orange) {
                 Speaker.shared.speak(card.example, slow: true)
             }
+            ListeningStatusView(recognizer: recognizer)
             BigButton(title: listening ? "正在听你读…" : "我来读",
                       systemImage: "mic.fill", color: Theme.green) {
                 startListening()
@@ -401,7 +402,7 @@ struct LessonView: View {
                 readFeedback = "需要麦克风权限才能跟读哦"
                 return
             }
-            await recognizer.start { heard in
+            await recognizer.start(hint: card.example) { heard in
                 listening = false
                 if PinyinMatch.isMatch(heard: heard, targetHanzi: card.example) {
                     readFeedback = "读得真准！🎉"
@@ -661,6 +662,7 @@ struct BlendView: View {
             BigButton(title: "听示范", systemImage: "speaker.wave.2.fill", color: Theme.orange) {
                 if let readTarget { Speaker.shared.speak(readTarget.hanzi, slow: true) }
             }
+            ListeningStatusView(recognizer: recognizer)
             BigButton(title: listening ? "正在听你读…" : "我来读",
                       systemImage: "mic.fill", color: Theme.green) {
                 startReadListening()
@@ -689,7 +691,7 @@ struct BlendView: View {
                 readFeedback = "需要麦克风权限才能跟读哦"
                 return
             }
-            await recognizer.start { heard in
+            await recognizer.start(hint: readTarget.hanzi) { heard in
                 listening = false
                 if PinyinMatch.isMatch(heard: heard, targetHanzi: readTarget.hanzi) {
                     readFeedback = "拼读正确！🎉"
@@ -907,6 +909,7 @@ struct TestSessionView: View {
             BigButton(title: "听示范", systemImage: "speaker.wave.2.fill", color: Theme.orange) {
                 if let readCard { Speaker.shared.speak(readCard.example, slow: true) }
             }
+            ListeningStatusView(recognizer: recognizer)
             BigButton(title: listening ? "正在听你读…" : "我来读",
                       systemImage: "mic.fill", color: Theme.green) {
                 startReadListening()
@@ -929,7 +932,7 @@ struct TestSessionView: View {
                 readFeedback = "需要麦克风权限哦"
                 return
             }
-            await recognizer.start { heard in
+            await recognizer.start(hint: readCard.example) { heard in
                 listening = false
                 if PinyinMatch.isMatch(heard: heard, targetHanzi: readCard.example) {
                     readFeedback = "读得真准！🎉"

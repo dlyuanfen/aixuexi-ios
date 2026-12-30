@@ -31,7 +31,8 @@ struct ReadAloudView: View {
                             .multilineTextAlignment(.center)
                             .padding(.horizontal)
                     }
-                    if !recognizer.heardText.isEmpty {
+                    ListeningStatusView(recognizer: recognizer)
+                    if !recognizer.heardText.isEmpty && !recognizer.isListening {
                         Text("我听到你读：\(recognizer.heardText)")
                             .font(.system(size: 18, design: .rounded))
                             .foregroundStyle(Theme.ink.opacity(0.6))
@@ -111,7 +112,7 @@ struct ReadAloudView: View {
                     feedback = ""
                     celebrate = false
                     Task {
-                        await recognizer.start { heard in
+                        await recognizer.start(hint: item.hanzi) { heard in
                             judge(heard: heard, item: item)
                         }
                     }

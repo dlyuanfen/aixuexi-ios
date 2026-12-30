@@ -311,6 +311,8 @@ struct TimedChoiceGameView: View {
     @State private var feedback = ""
     @State private var showConfetti = false
     @State private var locked = false
+    @State private var correctPick: String?
+    @State private var shakeCounts: [String: Int] = [:]
     @State private var timer: Timer?
 
     var body: some View {
@@ -344,8 +346,8 @@ struct TimedChoiceGameView: View {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 16),
                                         GridItem(.flexible(), spacing: 16)],
                               spacing: 16) {
-                        ForEach(round.options, id: \.self) { option in
-                            optionTile(option)
+                        ForEach(Array(round.options.enumerated()), id: \.element) { index, option in
+                            optionTile(option, index: index)
                         }
                     }
                     .padding(.horizontal, 20)
@@ -366,7 +368,7 @@ struct TimedChoiceGameView: View {
             }
             Spacer()
         }
-        .background(game.isMath ? Theme.cream : Theme.sky)
+        .background { ZStack { game.isMath ? Theme.cream : Theme.sky; FloatingSkyView() } }
         .overlay { if showConfetti { ConfettiView() } }
         .onAppear { Speaker.shared.speak(game.intro) }
         .onDisappear { timer?.invalidate() }
@@ -382,13 +384,15 @@ struct TimedChoiceGameView: View {
             .shadow(color: color.opacity(0.35), radius: 8, y: 4)
     }
 
-    private func optionTile(_ option: String) -> some View {
+    private func optionTile(_ option: String, index: Int) -> some View {
         let isWrong = wrongPicks.contains(option)
+        let isCorrect = correctPick == option
         return Button {
             pick(option)
         } label: {
             VStack(spacing: 6) {
-                Text(game.tileEmoji).font(.system(size: 46))
+                AnimatedTileEmoji(game: game, index: index,
+                                  isCorrectPick: isCorrect, isWrong: isWrong)
                 Text(option)
                     .font(.system(size: game == .compareArena ? 44 : 30,
                                   weight: .heavy, design: .rounded))
@@ -397,18 +401,23 @@ struct TimedChoiceGameView: View {
                     .padding(.vertical, 4)
                     .background(.white.opacity(0.85), in: Capsule())
             }
-            .frame(maxWidth: .infinity, minHeight: 132)
+            .frame(maxWidth: .infinity, minHeight: 140)
             .background(
-                LinearGradient(colors: [game.color.opacity(0.35), game.color.opacity(0.14)],
+                LinearGradient(colors: [game.color.opacity(isCorrect ? 0.55 : 0.35),
+                                        game.color.opacity(0.14)],
                                startPoint: .top, endPoint: .bottom),
                 in: RoundedRectangle(cornerRadius: 30, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 30, style: .continuous)
-                    .strokeBorder(.white.opacity(0.6), lineWidth: 1.5))
+                    .strokeBorder(isCorrect ? Theme.green : .white.opacity(0.6),
+                                  lineWidth: isCorrect ? 4 : 1.5))
             .shadow(color: game.color.opacity(0.22), radius: 10, y: 5)
             .opacity(isWrong ? 0.35 : 1)
+            .scaleEffect(isCorrect ? 1.06 : 1)
+            .animation(.spring(response: 0.35, dampingFraction: 0.6), value: isCorrect)
         }
         .buttonStyle(PressScaleStyle())
+        .shake(trigger: shakeCounts[option] ?? 0)
         .disabled(isWrong || !running || locked)
     }
 
@@ -463,6 +472,7 @@ struct TimedChoiceGameView: View {
         seenKeys.insert(newRound.key)
         round = newRound
         wrongPicks = []
+        correctPick = nil
         locked = false
         Speaker.shared.speak(newRound.speak, slow: true)
     }
@@ -471,18 +481,21 @@ struct TimedChoiceGameView: View {
         guard running, !locked, let round else { return }
         if option == round.answer {
             locked = true
+            correctPick = option
             hits += 1
             score += 10
             feedback = "对啦！+10 分 🎉"
             Speaker.shared.speak("对啦！")
             showConfetti = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { showConfetti = false }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+            // 留一点时间看火箭升空/火车开走/气球爆炸动画
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.95) {
                 if running { nextRound() }
             }
         } else {
-            // 错了不惩罚：这张变淡，再找找
+            // 错了不惩罚：这张变淡 + 抖一抖，再找找
             wrongPicks.insert(option)
+            shakeCounts[option] = (shakeCounts[option] ?? 0) + 1
             feedback = "哎呀，这个不是，再找找 👀"
             Speaker.shared.speak("再想想")
         }
@@ -567,7 +580,7 @@ struct PinyinMemoryView: View {
             }
             Spacer()
         }
-        .background(Theme.sky)
+        .background { ZStack { Theme.sky; FloatingSkyView() } }
         .overlay { if showConfetti { ConfettiView() } }
         .onAppear { Speaker.shared.speak(NewGame.pinyinMemory.intro) }
         .onDisappear { timer?.invalidate() }
@@ -584,24 +597,41 @@ struct PinyinMemoryView: View {
     }
 
     private func cardView(_ card: Card) -> some View {
-        Button {
+        let faceUp = card.flipped || card.matched
+        return Button {
             flip(card.id)
         } label: {
             ZStack {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(card.matched ? Theme.green.opacity(0.3)
-                          : (card.flipped ? Color.white : Theme.purple))
+                          : (faceUp ? Color.white : Theme.purple))
                     .shadow(color: Theme.purple.opacity(0.25), radius: 8, y: 4)
-                if card.flipped || card.matched {
-                    Text(card.face)
-                        .font(.system(size: card.isPinyin ? 27 : 40,
-                                      weight: .heavy, design: .rounded))
-                        .foregroundStyle(card.isPinyin ? Theme.purple : Theme.ink)
+                if faceUp {
+                    VStack(spacing: 2) {
+                        Text(card.face)
+                            .font(.system(size: card.isPinyin ? 27 : 38,
+                                          weight: .heavy, design: .rounded))
+                            .foregroundStyle(card.isPinyin ? Theme.purple : Theme.ink)
+                        if card.matched {
+                            Text("⭐").font(.system(size: 20))
+                        }
+                    }
+                    .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
                 } else {
-                    Text("⭐").font(.system(size: 38))
+                    TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { context in
+                        let t = context.date.timeIntervalSinceReferenceDate
+                        Text("⭐").font(.system(size: 38))
+                            .scaleEffect(CGFloat(1 + 0.14 * sin(t * 3 + Double(card.face.count))))
+                            .rotationEffect(.degrees(sin(t * 2 + Double(card.face.count)) * 12))
+                    }
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 104)
+            .rotation3DEffect(.degrees(faceUp ? 180 : 0), axis: (x: 0, y: 1, z: 0),
+                              perspective: 0.45)
+            .scaleEffect(card.matched ? 1.07 : 1)
+            .animation(.spring(response: 0.45, dampingFraction: 0.72), value: faceUp)
+            .animation(.spring(response: 0.4, dampingFraction: 0.55), value: card.matched)
         }
         .buttonStyle(PressScaleStyle())
         .disabled(!running || locked || card.flipped || card.matched)
@@ -682,8 +712,10 @@ struct PinyinMemoryView: View {
         firstPick = nil
         guard let firstIndex = cards.firstIndex(where: { $0.id == first }) else { return }
         if cards[firstIndex].pairID == cards[index].pairID {
-            cards[firstIndex].matched = true
-            cards[index].matched = true
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.55)) {
+                cards[firstIndex].matched = true
+                cards[index].matched = true
+            }
             pairsFound += 1
             score += 20
             feedback = "配对成功！+20 分 🎉"

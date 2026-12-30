@@ -60,7 +60,9 @@ struct GamesView: View {
         if id == "mole" {
             WhackMoleView { playing = nil }
         } else if id == "balloon" {
-            BalloonGameView { playing = nil }
+            BalloonGameView(kind: .pinyin) { playing = nil }
+        } else if id == NewGame.mathBalloon.rawValue {
+            BalloonGameView(kind: .math) { playing = nil }
         } else if id == NewGame.pinyinMemory.rawValue {
             PinyinMemoryView { playing = nil }
         } else if let game = NewGame(rawValue: id) {
@@ -206,7 +208,7 @@ struct WhackMoleView: View {
             }
             Spacer()
         }
-        .background(Theme.sky)
+        .background { ZStack { Theme.sky; FloatingSkyView() } }
         .overlay { if showConfetti { ConfettiView() } }
         .onDisappear { timer?.invalidate() }
     }
@@ -232,7 +234,12 @@ struct WhackMoleView: View {
                     .offset(y: 34)
                 if let pinyin = holes[index] {
                     VStack(spacing: 2) {
-                        Text("🐹").font(.system(size: 44))
+                        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                            let t = context.date.timeIntervalSinceReferenceDate
+                            Text("🐹").font(.system(size: 44))
+                                .offset(y: CGFloat(max(0, sin(t * 3 + Double(index) * 1.9)) * 13))
+                                .rotationEffect(.degrees(sin(t * 4 + Double(index)) * 6))
+                        }
                         Text(pinyin)
                             .font(.system(size: 21, weight: .heavy, design: .rounded))
                             .foregroundStyle(Theme.ink)
@@ -355,22 +362,27 @@ struct WhackMoleView: View {
 // MARK: - 拼音气球
 
 struct BalloonGameView: View {
+    enum Kind { case pinyin, math }
     @EnvironmentObject var store: Store
+    let kind: Kind
     let close: () -> Void
 
     private struct Balloon: Identifiable {
         let id = UUID()
-        let pinyin: String
+        let label: String
         let isTarget: Bool
-        var x: CGFloat          // 0...1 横向位置
+        let lane: Int           // 0/1/2 三条车道，互不重叠
         var progress: CGFloat   // 0 底部 → 1 顶部
-        let speed: CGFloat      // 每秒进度
+        let speed: CGFloat      // 每秒进度（每条车道速度不同）
         let colorIndex: Int
+        let phase: Double
         var popped = false
         var shake: CGFloat = 0
     }
 
     @State private var target: ReadItem?
+    @State private var mathPrompt = ""
+    @State private var mathAnswer = ""
     @State private var balloons: [Balloon] = []
     @State private var score = 0
     @State private var hits = 0
@@ -388,7 +400,7 @@ struct BalloonGameView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            GameHeader(title: "拼音气球", color: Theme.pink, close: close)
+            GameHeader(title: kind == .pinyin ? "拼音气球" : "数学气球", color: Theme.pink, close: close)
 
             HStack(spacing: 14) {
                 pill("⏰ \(timeLeft) 秒", color: Theme.orange)
@@ -401,7 +413,7 @@ struct BalloonGameView: View {
                 Spacer()
             } else {
                 VStack(spacing: 6) {
-                    Text(target.map { "\($0.emoji) 点破「\($0.hanzi)」的气球！" } ?? "准备好了吗？")
+                    Text(promptText)
                         .font(.system(size: 28, weight: .heavy, design: .rounded))
                         .foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.center)
@@ -423,18 +435,36 @@ struct BalloonGameView: View {
                     .padding(.horizontal, 20)
                 } else {
                     BigButton(title: "再听一遍", systemImage: "speaker.wave.2.fill", color: Theme.orange) {
-                        if let target { Speaker.shared.speak(target.hanzi, slow: true) }
+                        speakPrompt()
                     }
                     .padding(.horizontal, 20)
                 }
                 Spacer(minLength: 8)
             }
         }
-        .background(Theme.sky)
+        .background { ZStack { Theme.sky; FloatingSkyView() } }
         .overlay { if showConfetti { ConfettiView() } }
         .onDisappear {
             timer?.invalidate()
             secondTimer?.invalidate()
+        }
+    }
+
+    private var promptText: String {
+        if kind == .math {
+            return mathPrompt.isEmpty ? "准备好了吗？" : "🎈 \(mathPrompt) 点破答案气球！"
+        }
+        return target.map { "\($0.emoji) 点破「\($0.hanzi)」的气球！" } ?? "准备好了吗？"
+    }
+
+    private func speakPrompt() {
+        if kind == .math {
+            Speaker.shared.speak(mathPrompt.replacingOccurrences(of: "?", with: "等于几")
+                .replacingOccurrences(of: "+", with: "加")
+                .replacingOccurrences(of: "-", with: "减")
+                .replacingOccurrences(of: "=", with: ""), slow: true)
+        } else if let target {
+            Speaker.shared.speak(target.hanzi, slow: true)
         }
     }
 
@@ -444,15 +474,28 @@ struct BalloonGameView: View {
                 RoundedRectangle(cornerRadius: 32, style: .continuous)
                     .fill(LinearGradient(colors: [Theme.sky, .white],
                                          startPoint: .top, endPoint: .bottom))
-                ForEach(balloons) { balloon in
-                    balloonView(balloon)
-                        .position(x: balloon.x * geo.size.width,
-                                  y: geo.size.height * (1 - balloon.progress))
+                FloatingSkyView()
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                    let t = context.date.timeIntervalSinceReferenceDate
+                    ZStack {
+                        ForEach(balloons) { balloon in
+                            balloonView(balloon)
+                                .position(
+                                    x: laneCenter(balloon.lane, width: geo.size.width)
+                                        + CGFloat(sin(t * 1.7 + balloon.phase) * 9),
+                                    y: geo.size.height * (1 - balloon.progress))
+                        }
+                    }
                 }
             }
             .clipped()
         }
         .frame(maxHeight: .infinity)
+    }
+
+    /// 三条车道中心：气球宽 84，车道间距足够，永不重叠
+    private func laneCenter(_ lane: Int, width: CGFloat) -> CGFloat {
+        width * [0.18, 0.5, 0.82][lane % 3]
     }
 
     private func balloonView(_ balloon: Balloon) -> some View {
@@ -464,13 +507,13 @@ struct BalloonGameView: View {
                 ZStack {
                     Ellipse()
                         .fill(color)
-                        .frame(width: 92, height: 108)
+                        .frame(width: 84, height: 100)
                         .shadow(color: color.opacity(0.4), radius: 8, y: 5)
                     Ellipse()
                         .fill(.white.opacity(0.35))
                         .frame(width: 26, height: 40)
                         .offset(x: -22, y: -26)
-                    Text(balloon.popped ? "💥" : balloon.pinyin)
+                    Text(balloon.popped ? "💥" : balloon.label)
                         .font(.system(size: balloon.popped ? 44 : 24,
                                       weight: .heavy, design: .rounded))
                         .foregroundStyle(.white)
@@ -546,6 +589,7 @@ struct BalloonGameView: View {
         feedback = ""
         balloons = []
         spawnCountdown = 0
+        if kind == .math { Speaker.shared.speak(NewGame.mathBalloon.intro) }
         nextTarget()
         timer?.invalidate()
         secondTimer?.invalidate()
@@ -580,39 +624,76 @@ struct BalloonGameView: View {
             spawnBalloon(isTarget: true)
         }
         spawnCountdown -= 0.05
-        let maxBalloons = 4 + Int(difficulty * 4)
+        let maxBalloons = 5 + Int(difficulty * 2)
         if spawnCountdown <= 0, balloons.count < maxBalloons {
             spawnBalloon(isTarget: false)
-            spawnCountdown = 1.1 - difficulty * 0.55
+            spawnCountdown = 0.9 - difficulty * 0.4
         }
     }
 
-    private func spawnBalloon(isTarget: Bool) {
-        guard let target else { return }
-        let pinyin: String
-        if isTarget {
-            pinyin = target.pinyin
-        } else if let variant = QuizFactory.toneVariant(of: target.pinyin),
-                  variant != target.pinyin, Bool.random() {
-            pinyin = variant
-        } else {
-            pinyin = pool.randomElement()?.pinyin ?? target.pinyin
-            if pinyin == target.pinyin { return }
+    /// 找一条底部空着的车道：同车道已有气球进度 < 0.36 时不放，保证不重叠
+    private func freeLane() -> Int? {
+        let lanes = [0, 1, 2].shuffled()
+        for lane in lanes {
+            let blocked = balloons.contains { $0.lane == lane && !$0.popped && $0.progress < 0.36 }
+            if !blocked { return lane }
         }
+        return nil
+    }
+
+    private func spawnBalloon(isTarget: Bool) {
+        guard let lane = freeLane() else { return }
+        let label: String
+        if kind == .math {
+            if isTarget {
+                label = mathAnswer
+            } else {
+                guard let answer = Int(mathAnswer) else { return }
+                var candidate = answer
+                while candidate == answer || candidate < 0 {
+                    candidate = answer + Int.random(in: 1...3) * (Bool.random() ? 1 : -1)
+                }
+                label = String(candidate)
+            }
+        } else {
+            guard let target else { return }
+            if isTarget {
+                label = target.pinyin
+            } else if let variant = QuizFactory.toneVariant(of: target.pinyin),
+                      variant != target.pinyin, Bool.random() {
+                label = variant
+            } else {
+                label = pool.randomElement()?.pinyin ?? target.pinyin
+                if label == target.pinyin { return }
+            }
+        }
+        // 每条车道速度不同，同车道间隔靠 freeLane 保证
+        let laneSpeed: [CGFloat] = [0.052, 0.066, 0.058]
         balloons.append(Balloon(
-            pinyin: pinyin,
+            label: label,
             isTarget: isTarget,
-            x: CGFloat.random(in: 0.14...0.86),
-            progress: -0.05,
-            speed: CGFloat.random(in: 0.055...0.085),
-            colorIndex: Int.random(in: 0..<Theme.candy.count)
+            lane: lane,
+            progress: -0.04,
+            speed: laneSpeed[lane] * CGFloat.random(in: 0.92...1.08),
+            colorIndex: Int.random(in: 0..<Theme.candy.count),
+            phase: Double.random(in: 0...6.28)
         ))
     }
 
     private func nextTarget() {
+        balloons.removeAll()
+        if kind == .math {
+            let round = GameFactory.round(for: .mathBalloon, seen: [])
+            mathPrompt = round.prompt
+            mathAnswer = round.answer
+            spawnBalloon(isTarget: true)
+            spawnBalloon(isTarget: false)
+            spawnBalloon(isTarget: false)
+            Speaker.shared.speak(round.speak, slow: true)
+            return
+        }
         guard let newTarget = pool.randomElement() else { return }
         target = newTarget
-        balloons.removeAll()
         spawnBalloon(isTarget: true)
         spawnBalloon(isTarget: false)
         spawnBalloon(isTarget: false)

@@ -82,6 +82,13 @@ final class Speaker: NSObject, ObservableObject, AVAudioPlayerDelegate {
         return v.quality == .enhanced || v.quality == .premium
     }
 
+    /// 跟读开始前停掉所有播放，避免和录音会话打架
+    func stopPlayback() {
+        synth.stopSpeaking(at: .immediate)
+        player?.stop()
+        clipQueue = []
+    }
+
     func speak(_ text: String, slow: Bool = false) {
         synth.stopSpeaking(at: .immediate)
         player?.stop()
@@ -117,6 +124,8 @@ final class Recognizer: ObservableObject {
     @Published var isListening = false
     @Published var heardText = ""
     @Published var statusMessage = ""
+    /// 麦克风音量 0...1，给界面画波形，证明在收音
+    @Published var micLevel: Float = 0
 
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
     private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -125,6 +134,7 @@ final class Recognizer: ObservableObject {
     private var tapInstalled = false
     private var generation = 0
     private var finished = true
+    private var gotPartial = false
 
     func requestPermissions() async -> Bool {
         let speechStatus = SFSpeechRecognizer.authorizationStatus()
@@ -162,11 +172,14 @@ final class Recognizer: ObservableObject {
         return true
     }
 
-    func start(onFinal: @escaping (String) -> Void) async {
+    /// hint: 本次要读的汉字，给识别器做上下文提示，提高短词命中率
+    func start(hint: String? = nil, onFinal: @escaping (String) -> Void) async {
         stop()
         generation += 1
         let gen = generation
         finished = false
+        gotPartial = false
+        Speaker.shared.stopPlayback()
         guard await requestPermissions() else { finished = true; return }
         guard gen == generation else { return }
         guard let recognizer else {
@@ -197,20 +210,32 @@ final class Recognizer: ObservableObject {
 
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
-            if recognizer.supportsOnDeviceRecognition {
-                request.requiresOnDeviceRecognition = true
+            // 不强制离线识别：12 Pro / iOS 27 上 zh-CN 离线模型可能不可用，
+            // 强制 on-device 会一直无结果（1.4.0 实测「正在听」没反应）。
+            // 交给系统选：有离线模型用离线，没有走服务器。
+            request.requiresOnDeviceRecognition = false
+            request.taskHint = .dictation
+            if let hint, !hint.isEmpty {
+                request.contextualStrings = [hint]
             }
             self.request = request
             heardText = ""
+            micLevel = 0
             statusMessage = "我在听，大声读出来吧！"
 
             if tapInstalled {
                 input.removeTap(onBus: 0)
                 tapInstalled = false
             }
-            // format 传 nil 让系统用输入节点自身格式，避免格式不一致抛异常
-            input.installTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, _ in
+            // format 传 nil 让系统用输入节点自身格式，避免格式不一致抛异常。
+            // 同时算音量电平回传界面。
+            input.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
                 request.append(buffer)
+                let level = Recognizer.level(of: buffer)
+                Task { @MainActor in
+                    guard let self, gen == self.generation, self.isListening else { return }
+                    self.micLevel = level
+                }
             }
             tapInstalled = true
             engine.prepare()
@@ -221,22 +246,39 @@ final class Recognizer: ObservableObject {
                 Task { @MainActor in
                     guard let self, gen == self.generation, !self.finished else { return }
                     if let result {
-                        self.heardText = result.bestTranscription.formattedString
+                        let text = result.bestTranscription.formattedString
+                        if !text.isEmpty {
+                            self.gotPartial = true
+                            self.heardText = text
+                            self.statusMessage = "听到：\(text)"
+                        }
                         if result.isFinal {
                             self.finish(onFinal)
                             return
                         }
                     }
-                    if error != nil {
+                    if let error {
+                        // 识别出错也要结束本轮并提示，不能无限「正在听」
+                        if self.heardText.isEmpty {
+                            self.statusMessage = "没听清，再大声读一次吧！"
+                        }
+                        _ = error
                         self.finish(onFinal)
                     }
                 }
             }
 
-            // 6 秒后自动结束，避免小朋友一直等
+            // 6 秒无任何识别结果 → 结束本轮提示重试；有 partial 则再给 4 秒收尾
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 6_000_000_000)
                 guard let self, gen == self.generation, !self.finished, self.isListening else { return }
+                if !self.gotPartial {
+                    self.statusMessage = "没听清，再大声读一次吧！"
+                    self.finish(onFinal)
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                guard gen == self.generation, !self.finished, self.isListening else { return }
                 self.finish(onFinal)
             }
         } catch {
@@ -244,6 +286,21 @@ final class Recognizer: ObservableObject {
             finished = true
             stop()
         }
+    }
+
+    /// 从 PCM buffer 算 RMS 电平，映射到 0...1
+    nonisolated private static func level(of buffer: AVAudioPCMBuffer) -> Float {
+        guard let channel = buffer.floatChannelData?[0] else { return 0 }
+        let count = Int(buffer.frameLength)
+        guard count > 0 else { return 0 }
+        var sum: Float = 0
+        for i in 0..<count {
+            sum += channel[i] * channel[i]
+        }
+        let rms = sqrt(sum / Float(count))
+        // 人声 RMS 大约 0.01...0.3，对数映射更灵敏
+        let db = 20 * log10(max(rms, 0.0001))
+        return min(1, max(0, (db + 55) / 45))
     }
 
     private func finish(_ onFinal: (String) -> Void) {
@@ -267,6 +324,7 @@ final class Recognizer: ObservableObject {
         request = nil
         task = nil
         isListening = false
+        micLevel = 0
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }
