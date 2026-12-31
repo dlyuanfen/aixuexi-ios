@@ -22,9 +22,13 @@ struct RootView: View {
             } else if module == "math" {
                 MathModuleView { module = nil }
                     .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else if module == "games" {
+                GamesParkView { module = nil }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
             } else {
                 ModuleHomeView(openPinyin: { module = "pinyin" },
-                               openMath: { module = "math" })
+                               openMath: { module = "math" },
+                               openGames: { module = "games" })
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
         }
@@ -36,6 +40,7 @@ struct ModuleHomeView: View {
     @EnvironmentObject var store: Store
     let openPinyin: () -> Void
     let openMath: () -> Void
+    let openGames: () -> Void
 
     var body: some View {
         ScrollView {
@@ -54,7 +59,7 @@ struct ModuleHomeView: View {
 
                 Button(action: openPinyin) {
                     moduleCard(emoji: "🔤", title: "拼音",
-                               subtitle: "拼音乐园 · 跟读闯关 · 练习 · 小游戏",
+                               subtitle: "课程地图 · 拼音乐园 · 跟读闯关 · 练习",
                                color: Theme.blue, badge: "开始学习")
                 }
                 .buttonStyle(PressScaleStyle())
@@ -62,8 +67,15 @@ struct ModuleHomeView: View {
 
                 Button(action: openMath) {
                     moduleCard(emoji: "🔢", title: "数学",
-                               subtitle: "数学小练习 · 15 种题型 · 数学小游戏",
+                               subtitle: "数学小练习 · 15 种题型 · 错题本",
                                color: Theme.green, badge: "开始学习")
+                }
+                .buttonStyle(PressScaleStyle())
+
+                Button(action: openGames) {
+                    moduleCard(emoji: "🎡", title: "游戏乐园",
+                               subtitle: "小熊猫陪你玩 · 20 个游戏 · 拼音数学都有",
+                               color: Theme.purple, badge: "开始玩")
                 }
                 .buttonStyle(PressScaleStyle())
             }
@@ -115,7 +127,6 @@ struct PinyinModuleView: View {
                 case 2: ReadAloudView()
                 case 3: QuizView()
                 case 4: TrophyView()
-                case 5: GamesView()
                 case 6: CourseMapView()
                 case 7: BlendView()
                 case 8: TestView()
@@ -169,7 +180,6 @@ struct PinyinModuleView: View {
             tabItem(index: 1, icon: "textformat.abc", label: "拼音")
             tabItem(index: 2, icon: "mic.fill", label: "跟读")
             tabItem(index: 3, icon: "pencil.and.list.clipboard", label: "练习")
-            tabItem(index: 5, icon: "gamecontroller.fill", label: "游戏")
             tabItem(index: 4, icon: "trophy.fill", label: "奖杯")
         }
         .padding(.horizontal, 6)

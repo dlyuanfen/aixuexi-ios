@@ -489,12 +489,8 @@ struct MathModuleView: View {
                 if mode == 0 {
                     mathHome
                 } else {
-                    if mode == 4 {
-                        GamesView()
-                    } else {
-                        MathQuizView(kind: mode == 2 ? selectedKind : nil,
-                                     wrongOnly: mode == 3) { mode = 0 }
-                    }
+                    MathQuizView(kind: mode == 2 ? selectedKind : nil,
+                                 wrongOnly: mode == 3) { mode = 0 }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -535,9 +531,6 @@ struct MathModuleView: View {
 
                 BigButton(title: "混合练习（10题）", systemImage: "shuffle",
                           color: Theme.green) { mode = 1 }
-
-                BigButton(title: "数学小游戏", systemImage: "gamecontroller.fill",
-                          color: Theme.purple) { mode = 4 }
 
                 if !store.mathWrongKinds.isEmpty {
                     BigButton(title: "错题本再练（\(store.mathWrongKinds.count)种题型）",
